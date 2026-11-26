@@ -40,6 +40,8 @@ export const runSummary: RunSummary = {
   solver_status: "OPTIMAL",
   total_weighted_penalty: 120,
   error: null,
+  cancel_requested: false,
+  published: false,
 };
 
 export const runDetail: RunDetail = {

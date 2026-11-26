@@ -48,6 +48,7 @@ from app.domain.timetable_view_builder import view_entries_from_metadata
 from app.domain.validator import validate_timetable
 from app.export.csv_export import export_timetable_csv
 from app.export.excel_export import export_all
+from app.export.input_snapshot import write_input_snapshot
 from app.export.layout import (
     calendar_from_input,
     calendar_from_payload,
@@ -99,6 +100,8 @@ EXPORT_FILES = {
     "grid_by_faculty.xlsx": "Grid by faculty",
     "grid_by_room.xlsx": "Grid by room",
     "score_report.json": "Score report (JSON)",
+    "config_snapshot.json": "Configuration snapshot (JSON)",
+    "input_snapshot.json": "Input data snapshot (JSON)",
 }
 
 
@@ -147,6 +150,7 @@ def run_summary(run: TimetableRun) -> dict:
         "total_weighted_penalty": run.total_weighted_penalty,
         "error": run.error_summary,
         "cancel_requested": run.cancel_requested,
+        "published": run.published,
     }
 
 
@@ -246,7 +250,7 @@ class RunManager:
 
             config_dir = self.files_dir(run.id)
             config_dir.mkdir(parents=True, exist_ok=True)
-            config_path = config_dir / "_config.json"
+            config_path = config_dir / "config_snapshot.json"
             config_path.write_text(config.model_dump_json())
 
             env = {
@@ -306,6 +310,39 @@ class RunManager:
                 os.kill(pid, signal.SIGTERM)
             except ProcessLookupError:
                 pass
+        return run
+
+    def publish(self, run_id: str) -> TimetableRun:
+        """Make this run the one faculty see; unpublishes any other run."""
+
+        with self.session_factory() as db:
+            run = db.get(TimetableRun, run_id)
+            if run is None:
+                raise HTTPException(status_code=404, detail=f"Run {run_id} not found")
+            if run.status != "succeeded":
+                raise HTTPException(
+                    status_code=status.HTTP_409_CONFLICT,
+                    detail="Only a succeeded run can be published",
+                )
+            for other in db.scalars(
+                select(TimetableRun).where(TimetableRun.published.is_(True))
+            ).all():
+                other.published = False
+            run.published = True
+            db.commit()
+            db.refresh(run)
+            db.expunge(run)
+        return run
+
+    def unpublish(self, run_id: str) -> TimetableRun:
+        with self.session_factory() as db:
+            run = db.get(TimetableRun, run_id)
+            if run is None:
+                raise HTTPException(status_code=404, detail=f"Run {run_id} not found")
+            run.published = False
+            db.commit()
+            db.refresh(run)
+            db.expunge(run)
         return run
 
     # -- worker -----------------------------------------------------------
@@ -371,6 +408,7 @@ class RunManager:
                 error_summary=failure.summary,
                 error_detail=failure.detail,
                 log_line=f"FAILED: {failure.summary}",
+                files_json=json.dumps(_available_export_files(self.files_dir(run_id))),
             )
         except Exception as exc:  # noqa: BLE001 - every failure is recorded
             logger.exception("[run %s] crashed", run_id)
@@ -380,6 +418,7 @@ class RunManager:
                 error_summary=f"Unexpected error: {type(exc).__name__}: {exc}",
                 error_detail=traceback.format_exc(),
                 log_line=f"FAILED with unexpected error: {type(exc).__name__}: {exc}",
+                files_json=json.dumps(_available_export_files(self.files_dir(run_id))),
             )
         finally:
             self._update(
@@ -403,6 +442,8 @@ class RunManager:
         with self.session_factory() as db:
             timetable_input = build_timetable_input_from_db(db, config)
             metadata = load_render_metadata(db)
+
+        write_input_snapshot(timetable_input, self.files_dir(run_id) / "input_snapshot.json")
 
         sessions = len(timetable_input.sessions)
         self._update(run_id, session_count=sessions)
@@ -571,6 +612,10 @@ def _result_payload(
     }
 
 
+def _available_export_files(output_dir: Path) -> list[str]:
+    return [name for name in EXPORT_FILES if (output_dir / name).exists()]
+
+
 def _write_exports(data, config, timetable_input, output_dir: Path) -> list[str]:
     payload, entries = data["_payload"]
 
@@ -588,7 +633,7 @@ def _write_exports(data, config, timetable_input, output_dir: Path) -> list[str]
         group_parents=data["group_parents"],
         summary_rows=summary_sheet_rows(payload),
     )
-    return [name for name in EXPORT_FILES if (output_dir / name).exists()]
+    return _available_export_files(output_dir)
 
 
 @lru_cache
@@ -725,7 +770,7 @@ def list_runs(
     with _session(manager) as db:
         stmt = select(TimetableRun).order_by(TimetableRun.started_at.desc()).limit(limit)
         if not is_staff(user):
-            stmt = stmt.where(TimetableRun.status == "succeeded")
+            stmt = stmt.where(TimetableRun.status == "succeeded", TimetableRun.published.is_(True))
         elif status_filter:
             stmt = stmt.where(TimetableRun.status == status_filter)
         runs = [run_summary(run) for run in db.scalars(stmt).all()]
@@ -761,9 +806,19 @@ def get_run(
         run = _get_run_or_404(db, run_id)
         if is_staff(user):
             return run_detail(run)
-        if run.status != "succeeded":
+        if run.status != "succeeded" or not run.published:
             raise HTTPException(status_code=404, detail=f"Run {run_id} not found")
         return _faculty_detail(run, _own_faculty(db, user))
+
+
+@router.post("/runs/{run_id}/publish", dependencies=STAFF)
+def publish_run(run_id: str, manager: RunManager = Depends(get_run_manager)) -> dict:
+    return run_summary(manager.publish(run_id))
+
+
+@router.post("/runs/{run_id}/unpublish", dependencies=STAFF)
+def unpublish_run(run_id: str, manager: RunManager = Depends(get_run_manager)) -> dict:
+    return run_summary(manager.unpublish(run_id))
 
 
 @router.post("/runs/{run_id}/cancel", dependencies=STAFF)

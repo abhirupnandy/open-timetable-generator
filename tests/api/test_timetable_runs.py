@@ -156,16 +156,71 @@ def test_run_solves_and_exposes_results_and_files(client, run_manager):
     assert {item["name"] for item in detail["files"]} >= {
         "timetable_master.csv",
         "grid_by_group.xlsx",
+        "config_snapshot.json",
+        "input_snapshot.json",
     }
+    assert detail["published"] is False
 
     run_id = detail["id"]
     csv = client.get(f"/api/v1/timetable/runs/{run_id}/files/timetable_master.csv")
     assert csv.status_code == 200 and "Session ID" in csv.text
     assert client.get(f"/api/v1/timetable/runs/{run_id}/files/..%2Fsecret").status_code == 404
 
+    snapshot = client.get(f"/api/v1/timetable/runs/{run_id}/files/input_snapshot.json").json()
+    assert len(snapshot["sessions"]) == 3
+
     assert client.delete(f"/api/v1/timetable/runs/{run_id}").status_code == 204
     assert client.get(f"/api/v1/timetable/runs/{run_id}").status_code == 404
     assert not (run_manager.files_dir(run_id) / "timetable_master.csv").exists()
+    assert not run_manager.files_dir(run_id).exists()  # the directory is now fully cleaned up
+
+
+def test_failed_run_still_exposes_its_snapshots(client, run_manager):
+    detail = _start(client, run_manager)
+    assert detail["status"] == "failed"
+    assert {item["name"] for item in detail["files"]} == {
+        "config_snapshot.json",
+        "input_snapshot.json",
+    }
+
+
+def test_publish_controls_faculty_visibility(client, run_manager):
+    _seed_minimal(client)
+    first = _start(client, run_manager)
+    assert first["status"] == "succeeded"
+
+    assert client.post(f"/api/v1/timetable/runs/{first['id']}/publish").status_code == 200
+    assert client.get(f"/api/v1/timetable/runs/{first['id']}").json()["published"] is True
+
+    second = _start(client, run_manager, seconds=3)
+    assert second["status"] == "succeeded"
+    assert client.post(f"/api/v1/timetable/runs/{second['id']}/publish").status_code == 200
+
+    # Publishing the second run unpublishes the first; only one is ever live.
+    assert client.get(f"/api/v1/timetable/runs/{first['id']}").json()["published"] is False
+    assert client.get(f"/api/v1/timetable/runs/{second['id']}").json()["published"] is True
+
+
+def test_cannot_publish_unknown_or_unfinished_run(client, run_manager):
+    assert client.post("/api/v1/timetable/runs/missing/publish").status_code == 404
+
+    with run_manager.session_factory() as db:
+        db.add(
+            TimetableRun(
+                id="still-running",
+                status="running",
+                stage="solving",
+                started_at=datetime.now(UTC),
+                max_time_seconds=1,
+                session_count=1,
+                elapsed_seconds=0,
+                log="",
+                files_json="[]",
+            )
+        )
+        db.commit()
+
+    assert client.post("/api/v1/timetable/runs/still-running/publish").status_code == 409
 
 
 def test_only_one_run_at_a_time(client, run_manager):

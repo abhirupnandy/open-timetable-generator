@@ -32,3 +32,4 @@ class TimetableRun(Base):
     files_json: Mapped[str] = mapped_column(Text, nullable=False, default="[]")
     pid: Mapped[int | None] = mapped_column(Integer, nullable=True)
     cancel_requested: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
+    published: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False, index=True)

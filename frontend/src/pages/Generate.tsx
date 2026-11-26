@@ -9,7 +9,7 @@ import { ErrorBox, Loading } from "../components/States";
 import { useToast } from "../components/Toasts";
 import { api } from "../lib/api";
 import { useConfig, useStoredState } from "../lib/hooks";
-import type { TimetableConfig } from "../lib/types";
+import type { RunSummary, TimetableConfig } from "../lib/types";
 
 export function Generate() {
   const config = useConfig();
@@ -35,6 +35,15 @@ export function Generate() {
       setSelected(run.id);
       queryClient.invalidateQueries({ queryKey: ["runs"] });
       toast("Solver started");
+    },
+    onError: (err: Error) => toast(err.message, "bad"),
+  });
+
+  const togglePublish = useMutation({
+    mutationFn: (run: RunSummary) => (run.published ? api.unpublishRun(run.id) : api.publishRun(run.id)),
+    onSuccess: (_, run) => {
+      queryClient.invalidateQueries({ queryKey: ["runs"] });
+      toast(run.published ? "Run unpublished" : "Run published; faculty now see this timetable");
     },
     onError: (err: Error) => toast(err.message, "bad"),
   });
@@ -97,7 +106,12 @@ export function Generate() {
           <h2>Recent runs</h2>
           <Link to="/runs">All runs and failures →</Link>
         </div>
-        <RunTable runs={(runs.data ?? []).slice(0, 5)} shownId={shownId} onShow={setSelected} />
+        <RunTable
+          runs={(runs.data ?? []).slice(0, 5)}
+          shownId={shownId}
+          onShow={setSelected}
+          onTogglePublish={(run) => togglePublish.mutate(run)}
+        />
       </div>
     </Page>
   );

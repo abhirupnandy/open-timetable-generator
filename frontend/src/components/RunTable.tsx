@@ -7,9 +7,10 @@ interface RunTableProps {
   shownId?: string;
   onShow: (id: string) => void;
   onDelete?: (run: RunSummary) => void;
+  onTogglePublish?: (run: RunSummary) => void;
 }
 
-export function RunTable({ runs, shownId, onShow, onDelete }: RunTableProps) {
+export function RunTable({ runs, shownId, onShow, onDelete, onTogglePublish }: RunTableProps) {
   if (!runs.length) return <p className="muted">No runs yet.</p>;
   return (
     <div className="table-wrap">
@@ -30,7 +31,7 @@ export function RunTable({ runs, shownId, onShow, onDelete }: RunTableProps) {
             <tr key={run.id} className={run.id === shownId ? "selected" : ""}>
               <td>{formatDateTime(run.started_at)}</td>
               <td>
-                <Badge>{run.status}</Badge>
+                <Badge>{run.status}</Badge> {run.published && <Badge kind="ok">published</Badge>}
               </td>
               <td>{run.solver_status && <Badge>{run.solver_status}</Badge>}</td>
               <td className="num">{run.elapsed_seconds.toFixed(1)}</td>
@@ -52,6 +53,11 @@ export function RunTable({ runs, shownId, onShow, onDelete }: RunTableProps) {
                 ) : (
                   <button className="button small" onClick={() => onShow(run.id)}>
                     Show
+                  </button>
+                )}{" "}
+                {onTogglePublish && run.status === "succeeded" && (
+                  <button className="button small" onClick={() => onTogglePublish(run)}>
+                    {run.published ? "Unpublish" : "Publish"}
                   </button>
                 )}{" "}
                 {onDelete && run.status !== "running" && (

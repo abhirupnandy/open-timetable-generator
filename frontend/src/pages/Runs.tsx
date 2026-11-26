@@ -43,6 +43,15 @@ export function Runs() {
     onSettled: () => setDeleting(null),
   });
 
+  const togglePublish = useMutation({
+    mutationFn: (run: RunSummary) => (run.published ? api.unpublishRun(run.id) : api.publishRun(run.id)),
+    onSuccess: (_, run) => {
+      queryClient.invalidateQueries({ queryKey: ["runs"] });
+      toast(run.published ? "Run unpublished" : "Run published; faculty now see this timetable");
+    },
+    onError: (error: Error) => toast(error.message, "bad"),
+  });
+
   return (
     <Page title="Run history">
       <div className="card">
@@ -72,6 +81,7 @@ export function Runs() {
             shownId={runId}
             onShow={(id) => navigate(`/runs/${id}`)}
             onDelete={setDeleting}
+            onTogglePublish={(run) => togglePublish.mutate(run)}
           />
         )}
       </div>

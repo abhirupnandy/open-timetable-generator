@@ -17,6 +17,7 @@ export interface RunSummary {
   total_weighted_penalty: number | null;
   error: string | null;
   cancel_requested: boolean;
+  published: boolean;
 }
 
 export interface ScoreRow {

@@ -187,6 +187,7 @@ def test_faculty_sees_only_their_own_timetable(admin, unauthenticated_app):
     _seed_faculty(admin)
     _add_run(unauthenticated_app)
     _add_run(unauthenticated_app, "failed")
+    assert admin.post("/api/v1/timetable/runs/run-succeeded/publish").status_code == 200
 
     created = admin.post("/api/v1/users/faculty-accounts").json()["created"]
     assert [item["username"] for item in created] == ["F1", "F2"]
