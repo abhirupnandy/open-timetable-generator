@@ -51,6 +51,7 @@ from app.export.layout import (
 )
 from app.export.pdf_export import timetable_pdf
 from app.optimisation.score_report import (
+    assignment_balance_report,
     build_score_report,
     headline_metrics,
     score_report_payload,
@@ -379,7 +380,8 @@ def _result_payload(
     )
     rows = build_score_report(result, timetable_input, config)
     metrics = headline_metrics(result.timetable, timetable_input, config)
-    payload = score_report_payload(rows, result, metrics)
+    balance = assignment_balance_report(result, timetable_input, config)
+    payload = score_report_payload(rows, result, metrics, balance)
     entries = view_entries_from_metadata(metadata, result.timetable)
     times = timetable_input.period_times or {}
     periods = timetable_input.periods_per_day

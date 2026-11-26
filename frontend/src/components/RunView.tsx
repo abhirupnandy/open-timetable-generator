@@ -225,6 +225,19 @@ export function RunResultView({ run }: { run: RunDetail }) {
           must match.
         </p>
       </div>
+
+      {report.assignment_balance && (
+        <div className="card">
+          <h2>Assignment balance</h2>
+          <p className="muted">{report.assignment_balance.note}</p>
+          <div className="tiles">
+            <div className="tile">
+              <div className="tile-label">Raw penalty (S2)</div>
+              <div className="tile-value">{report.assignment_balance.raw_penalty}</div>
+            </div>
+          </div>
+        </div>
+      )}
     </>
   );
 }

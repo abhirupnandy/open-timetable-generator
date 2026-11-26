@@ -23,6 +23,7 @@ from app.core.timetable_config import (
     DailyLoadConfig,
     MaxConsecutiveConfig,
     MaxLecturesConfig,
+    MaxSubjectSessionsPerDayConfig,
     MinFreeConfig,
     RoomSizeFitConfig,
     SoftConfig,
@@ -31,7 +32,6 @@ from app.core.timetable_config import (
 )
 from app.domain.calendar import Day
 from app.domain.candidates import crosses_lunch
-from app.optimisation.faculty_workload import FacultyWorkload, calculate_s2_penalty
 from app.optimisation.model_context import ModelContext
 from app.optimisation.objectives import (
     add_excess,
@@ -213,6 +213,52 @@ def build_student_max_consecutive(context: ModelContext, config: MaxConsecutiveC
     )
 
 
+def build_max_subject_sessions_per_day(
+    context: ModelContext, config: MaxSubjectSessionsPerDayConfig
+) -> cp_model.IntVar | None:
+    """Cap sessions of one subject for one group on the same day.
+
+    Grouped the same way as S4 (subject/group/day), but as a hard cap or a
+    threshold-based penalty instead of a blanket "any repeat costs 1".
+    """
+
+    limit = config.max_sessions
+    model = context.model
+    excesses: list[cp_model.IntVar] = []
+    upper = 0
+
+    occurrences = context.entries_by(
+        "subject_group_day",
+        lambda entry: (
+            entry.session.subject_id,
+            entry.session.academic_group_id,
+            entry.candidate.placement.day,
+        ),
+    )
+
+    for key, entries in sorted(occurrences.items(), key=lambda item: tuple(map(str, item[0]))):
+        total = sum(entry.var for entry in entries)
+        name = ":".join(str(part) for part in key)
+        if config.mode == ConstraintMode.HARD:
+            model.add(total <= limit)
+        else:
+            excesses.append(
+                add_excess(
+                    model,
+                    total,
+                    limit,
+                    len(entries),
+                    f"pen:max_subject_sessions_per_day:{name}",
+                )
+            )
+            upper += max(0, len(entries) - limit)
+
+    if config.mode == ConstraintMode.HARD:
+        return None
+
+    return context.total(excesses, upper, "pen:max_subject_sessions_per_day")
+
+
 # ===========================================================================
 # Soft constraints
 # ===========================================================================
@@ -274,34 +320,6 @@ def build_subject_spreading(context: ModelContext, config: SoftConfig) -> cp_mod
         context.subject_day_used(),
         "pen:subject_spreading",
     )
-
-
-def build_faculty_workload_balance(context: ModelContext, config: SoftConfig):
-    """S2: pairwise utilisation differences within each designation.
-
-    Every session is placed exactly once and its faculty is fixed by the
-    teaching assignment, so weekly hours (and therefore S2) are constant
-    for a given input. The penalty is computed directly instead of adding
-    O(n^2) helper variables; it becomes a decision-dependent term only if
-    faculty assignment is ever made part of the model.
-    """
-
-    workloads = workloads_from_sessions(context)
-    value = calculate_s2_penalty(
-        workloads,
-        capacities=context.config.hard.faculty_weekly_cap.hours.as_dict(),
-    )
-    return context.model.new_int_var(value, value, "pen:faculty_workload_balance")
-
-
-def workloads_from_sessions(context: ModelContext) -> list[FacultyWorkload]:
-    hours: dict[int, int] = defaultdict(int)
-    for session in context.timetable_input.sessions:
-        hours[session.faculty_id] += session.duration_periods
-    return [
-        FacultyWorkload(faculty_id, designation, hours.get(faculty_id, 0))
-        for faculty_id, designation in (context.timetable_input.faculty_designations or {}).items()
-    ]
 
 
 def build_faculty_max_lectures_per_day(context: ModelContext, config: MaxLecturesConfig):
@@ -761,7 +779,6 @@ SOFT_BUILDERS: dict[str, Callable[[ModelContext, SoftConfig], cp_model.IntVar]] 
     "student_gaps": build_student_gaps,
     "student_min_free_periods": build_student_min_free_periods,
     "subject_spreading": build_subject_spreading,
-    "faculty_workload_balance": build_faculty_workload_balance,
     "faculty_max_lectures_per_day": build_faculty_max_lectures_per_day,
     "faculty_time_preference": build_faculty_time_preference,
     "avoid_periods": build_avoid_periods,
@@ -782,6 +799,7 @@ SOFT_BUILDERS: dict[str, Callable[[ModelContext, SoftConfig], cp_model.IntVar]] 
 FLEXIBLE_BUILDERS = {
     "faculty_max_consecutive": build_faculty_max_consecutive,
     "student_max_consecutive": build_student_max_consecutive,
+    "max_subject_sessions_per_day": build_max_subject_sessions_per_day,
 }
 
 
@@ -820,9 +838,12 @@ def apply_constraints(context: ModelContext) -> list[PenaltyTerm]:
         if var is not None:
             terms.append(PenaltyTerm(key, "flexible", item.weight, var))
 
-    # Soft constraints.
+    # Soft constraints. faculty_workload_balance (S2) is excluded: faculty are
+    # fixed by the teaching assignments, so it is a constant property of the
+    # input, not something the solver can act on. It is reported separately
+    # as the "assignment balance" check instead of weighing down the objective.
     for key, item in config.soft_items():
-        if not item.enabled:
+        if key == "faculty_workload_balance" or not item.enabled:
             continue
         terms.append(PenaltyTerm(key, "soft", item.weight, SOFT_BUILDERS[key](context, item)))
 

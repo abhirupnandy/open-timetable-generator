@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import os
 import time
 from dataclasses import dataclass, field
 
@@ -163,6 +164,31 @@ def _add_solution_hint(context: ModelContext) -> None:
             context.model.add_hint(variable, 1 if index == best else 0)
 
 
+# CP-SAT workers on this model use roughly 250MB each (observed: ~2GB for 8
+# workers), which can exhaust a small server. ``_workers_within_memory`` caps
+# the configured worker count to what's actually available.
+_BYTES_PER_WORKER = 250 * 1024 * 1024
+
+
+def _available_memory_bytes() -> int | None:
+    try:
+        pages = os.sysconf("SC_AVPHYS_PAGES")
+        page_size = os.sysconf("SC_PAGE_SIZE")
+    except (ValueError, AttributeError, OSError):
+        return None
+    if pages < 0 or page_size < 0:
+        return None
+    return pages * page_size
+
+
+def _workers_within_memory(requested: int) -> int:
+    available = _available_memory_bytes()
+    if available is None:
+        return requested
+    by_memory = max(1, available // _BYTES_PER_WORKER)
+    return max(1, min(requested, by_memory))
+
+
 def solve(
     problem: SchedulingProblem,
     config: TimetableConfig | None = None,
@@ -179,7 +205,7 @@ def solve(
 
     solver = cp_model.CpSolver()
     solver.parameters.max_time_in_seconds = float(config.solver.max_time_seconds)
-    solver.parameters.num_search_workers = config.solver.workers
+    solver.parameters.num_search_workers = _workers_within_memory(config.solver.workers)
     solver.parameters.log_search_progress = config.solver.log_progress
 
     if config.solver.random_seed is not None:

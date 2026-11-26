@@ -302,6 +302,10 @@ class MaxConsecutiveConfig(FlexibleConfig):
     max_periods: int = Field(default=3, ge=1)
 
 
+class MaxSubjectSessionsPerDayConfig(FlexibleConfig):
+    max_sessions: int = Field(default=2, ge=1)
+
+
 class ConstraintsConfig(_Strict):
     no_session_across_lunch: FlexibleConfig = Field(
         default_factory=lambda: FlexibleConfig(mode=ConstraintMode.SOFT, weight=60)
@@ -314,6 +318,11 @@ class ConstraintsConfig(_Strict):
     student_max_consecutive: MaxConsecutiveConfig = Field(
         default_factory=lambda: MaxConsecutiveConfig(
             mode=ConstraintMode.OFF, weight=30, max_periods=4
+        )
+    )
+    max_subject_sessions_per_day: MaxSubjectSessionsPerDayConfig = Field(
+        default_factory=lambda: MaxSubjectSessionsPerDayConfig(
+            mode=ConstraintMode.SOFT, weight=50, max_sessions=2
         )
     )
 

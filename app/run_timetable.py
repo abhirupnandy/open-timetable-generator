@@ -19,6 +19,7 @@ from app.export.csv_export import export_timetable_csv, load_previous_placements
 from app.export.excel_export import export_all
 from app.export.layout import calendar_from_input, group_block_rows
 from app.optimisation.score_report import (
+    assignment_balance_report,
     build_score_report,
     format_score_report,
     headline_metrics,
@@ -209,10 +210,13 @@ def main(argv: list[str] | None = None) -> int:
 
     rows = build_score_report(result, timetable_input, config)
     metrics = headline_metrics(result.timetable, timetable_input, config)
-    payload = score_report_payload(rows, result, metrics)
+    balance = assignment_balance_report(result, timetable_input, config)
+    payload = score_report_payload(rows, result, metrics, balance)
 
     print()
     print(format_score_report(rows))
+    print()
+    print(f"Assignment balance (S2, informational): {balance['raw_penalty']}")
     print()
     print("Headline metrics:")
     for key, value in metrics.items():

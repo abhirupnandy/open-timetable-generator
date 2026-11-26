@@ -40,6 +40,8 @@ export interface ScoreReport {
   mismatches: string[];
   metrics: Record<string, number>;
   constraints: ScoreRow[];
+  /** S2, reported outside the objective (see assignment_balance_report). */
+  assignment_balance?: { raw_penalty: number; note: string } | null;
 }
 
 export interface TimetableEntry {

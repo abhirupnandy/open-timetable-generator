@@ -20,6 +20,7 @@ from app.optimisation.penalties import (
     calculate_all_penalties,
     constraint_mode,
     faculty_gaps,
+    faculty_workload_balance,
     lunch_crossings,
     room_stability,
     student_gaps,
@@ -43,6 +44,13 @@ class ScoreRow:
         return self.solver_penalty is not None and self.solver_penalty != self.raw_penalty
 
 
+# Reported separately as the "assignment balance" check (see
+# ``assignment_balance_report``) instead of as a weighted objective term:
+# faculty are fixed by the teaching assignments, so this value is a constant
+# property of the input data, not a decision the solver makes.
+_EXCLUDED_FROM_SCORE = {"faculty_workload_balance"}
+
+
 def build_score_report(
     result: SolverResult,
     timetable_input: TimetableInput,
@@ -53,6 +61,8 @@ def build_score_report(
     rows = []
 
     for key, value in raw.items():
+        if key in _EXCLUDED_FROM_SCORE:
+            continue
         mode, weight = constraint_mode(config, key)
         rows.append(
             ScoreRow(
@@ -67,6 +77,28 @@ def build_score_report(
         )
 
     return rows
+
+
+def assignment_balance_report(
+    result: SolverResult,
+    timetable_input: TimetableInput,
+    config: TimetableConfig,
+) -> dict:
+    """S2, reported outside the objective: faculty workload balance is fixed by
+
+    the teaching assignments (one faculty per assignment), so it cannot be
+    improved by the solver. It is informational, not a weighted penalty.
+    """
+
+    facts = TimetableFacts.build(result.timetable, timetable_input, config)
+    raw = faculty_workload_balance(facts)
+    return {
+        "raw_penalty": raw,
+        "note": (
+            "Faculty workload balance (S2) is fixed by the teaching assignments and is not "
+            "part of the solver's objective; it is reported here as a check on the input data."
+        ),
+    }
 
 
 def headline_metrics(
@@ -116,6 +148,7 @@ def score_report_payload(
     rows: list[ScoreRow],
     result: SolverResult,
     metrics: dict[str, int],
+    assignment_balance: dict | None = None,
 ) -> dict:
     return {
         "status": result.status,
@@ -128,6 +161,7 @@ def score_report_payload(
         "mismatches": [row.key for row in rows if row.mismatch],
         "metrics": metrics,
         "constraints": [{**asdict(row), "mismatch": row.mismatch} for row in rows],
+        "assignment_balance": assignment_balance,
     }
 
 
@@ -148,6 +182,17 @@ def summary_sheet_rows(payload: dict) -> list[list]:
         ["Solve time (s)", payload["wall_time_seconds"]],
         ["Total weighted penalty", payload["total_weighted_penalty"]],
         [],
+        *(
+            [
+                [
+                    "Assignment balance (S2, informational)",
+                    payload["assignment_balance"]["raw_penalty"],
+                ],
+                [],
+            ]
+            if payload.get("assignment_balance")
+            else []
+        ),
         ["Metric", "Value"],
         *([key, value] for key, value in payload["metrics"].items()),
         [],

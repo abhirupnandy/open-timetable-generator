@@ -151,6 +151,13 @@ def subject_spreading(facts: TimetableFacts, _config=None) -> int:
     return sum(max(0, count - 1) for count in counts.values())
 
 
+def max_subject_sessions_per_day(facts: TimetableFacts, config) -> int:
+    counts = Counter(
+        (p.session.subject_id, p.session.academic_group_id, p.day) for p in facts.placements
+    )
+    return sum(max(0, count - config.max_sessions) for count in counts.values())
+
+
 def faculty_workload_balance(facts: TimetableFacts, _config=None) -> int:
     hours: dict[int, int] = defaultdict(int)
     for placement in facts.placements:
@@ -340,6 +347,7 @@ CALCULATORS: dict[str, Callable[[TimetableFacts, object], int]] = {
     "no_session_across_lunch": lunch_crossings,
     "faculty_max_consecutive": faculty_max_consecutive,
     "student_max_consecutive": student_max_consecutive,
+    "max_subject_sessions_per_day": max_subject_sessions_per_day,
     "student_gaps": student_gaps,
     "student_min_free_periods": student_min_free_periods,
     "subject_spreading": subject_spreading,

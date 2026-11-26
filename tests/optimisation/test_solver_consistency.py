@@ -93,6 +93,9 @@ def _everything_on():
     data["constraints"]["student_max_consecutive"].update(
         {"mode": "soft", "weight": 2, "max_periods": 2}
     )
+    data["constraints"]["max_subject_sessions_per_day"].update(
+        {"mode": "soft", "weight": 2, "max_sessions": 2}
+    )
     data["hard"]["faculty_daily_span"]["enabled"] = True
     data["hard"]["faculty_weekly_cap"]["enabled"] = True
     return h.TimetableConfig.model_validate(data)
@@ -107,7 +110,10 @@ def test_solver_penalties_match_independent_calculators(seed):
     calculated = calculate_all_penalties(result.timetable, problem.timetable_input, config)
 
     reported = {item.key: item.value for item in result.penalties}
-    assert set(reported) == set(calculated)  # every constraint is active here
+    # faculty_workload_balance (S2) is deliberately independent-calculator-only
+    # (see app.optimisation.score_report.assignment_balance_report): faculty
+    # are fixed by the teaching assignments, so it isn't part of the model.
+    assert set(reported) == set(calculated) - {"faculty_workload_balance"}
 
     mismatches = {
         key: (reported[key], calculated[key])
@@ -148,7 +154,12 @@ def test_disabled_constraints_add_no_variables():
 
 
 def test_flexible_off_adds_no_variables():
-    for key in ("no_session_across_lunch", "faculty_max_consecutive", "student_max_consecutive"):
+    for key in (
+        "no_session_across_lunch",
+        "faculty_max_consecutive",
+        "student_max_consecutive",
+        "max_subject_sessions_per_day",
+    ):
         names = _var_names(h.config_with(("constraints", key, {"mode": "off"})))
         assert not any(name.startswith(f"pen:{key}") for name in names)
         soft_names = _var_names(h.config_with(("constraints", key, {"mode": "soft", "weight": 1})))
