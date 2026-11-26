@@ -211,7 +211,9 @@ def login(payload: Credentials, response: Response, db: Session = Depends(get_db
 
 @router.post("/logout", status_code=status.HTTP_204_NO_CONTENT)
 def logout(response: Response) -> None:
-    response.delete_cookie(COOKIE_NAME, path="/")
+    response.delete_cookie(
+        COOKIE_NAME, path="/", samesite="lax", secure=settings.cookie_secure
+    )
 
 
 @router.get("/me")
