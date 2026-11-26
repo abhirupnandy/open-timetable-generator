@@ -109,6 +109,7 @@ export const api = {
   deleteRun: (id: string) => request<void>(`/timetable/runs/${id}`, { method: "DELETE" }),
   startRun: (maxTimeSeconds: number) =>
     request<RunSummary>("/timetable/runs", { method: "POST", body: { max_time_seconds: maxTimeSeconds } }),
+  cancelRun: (id: string) => request<RunSummary>(`/timetable/runs/${id}/cancel`, { method: "POST" }),
   fileUrl: (runId: string, name: string) => `${API_BASE}/timetable/runs/${runId}/files/${name}`,
 
   pdfUrl: (runId: string, by: string, entities: string[] = [], download = false) => {

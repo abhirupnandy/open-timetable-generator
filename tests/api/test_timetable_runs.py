@@ -1,5 +1,8 @@
 from __future__ import annotations
 
+import subprocess
+from datetime import UTC, datetime
+
 from app.db.models import TimetableRun
 
 
@@ -186,6 +189,74 @@ def test_only_one_run_at_a_time(client, run_manager):
 
     assert client.post("/api/v1/timetable/runs", json={}).status_code == 409
     assert client.delete("/api/v1/timetable/runs/busy").status_code == 409
+
+
+def test_cancel_unknown_run_is_404(client):
+    assert client.post("/api/v1/timetable/runs/missing/cancel").status_code == 404
+
+
+def test_cancel_non_running_run_is_409(client, run_manager):
+    with run_manager.session_factory() as db:
+        db.add(
+            TimetableRun(
+                id="done",
+                status="succeeded",
+                stage="done",
+                started_at=datetime.now(UTC),
+                max_time_seconds=1,
+                session_count=1,
+                elapsed_seconds=0,
+                log="",
+                files_json="[]",
+            )
+        )
+        db.commit()
+
+    assert client.post("/api/v1/timetable/runs/done/cancel").status_code == 409
+
+
+def test_cancel_signals_the_recorded_process(client, run_manager):
+    """``cancel`` flags the run and sends SIGTERM to its recorded PID.
+
+    A real (harmless) child process stands in for the solver worker here so
+    the test can assert the signal actually arrives, without racing a real
+    CP-SAT solve to still be in progress.
+    """
+
+    process = subprocess.Popen(["sleep", "30"])
+    try:
+        with run_manager.session_factory() as db:
+            db.add(
+                TimetableRun(
+                    id="live",
+                    status="running",
+                    stage="solving",
+                    started_at=datetime.now(UTC),
+                    max_time_seconds=30,
+                    session_count=1,
+                    elapsed_seconds=0,
+                    log="",
+                    files_json="[]",
+                    pid=process.pid,
+                )
+            )
+            db.commit()
+
+        response = client.post("/api/v1/timetable/runs/live/cancel")
+        assert response.status_code == 200
+        assert response.json()["id"] == "live"
+
+        with run_manager.session_factory() as db:
+            run = db.get(TimetableRun, "live")
+            assert run.cancel_requested is True
+            assert "Cancellation requested" in run.log
+
+        process.wait(timeout=5)
+        assert process.returncode == -15  # SIGTERM
+    finally:
+        if process.poll() is None:
+            process.kill()
+            process.wait()
 
 
 def test_interrupted_runs_are_marked_failed_on_startup(tmp_path, run_manager):

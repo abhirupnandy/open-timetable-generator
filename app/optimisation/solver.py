@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import os
+import threading
 import time
 from dataclasses import dataclass, field
 
@@ -76,6 +77,14 @@ class InfeasibleTimetableError(RuntimeError):
         lines.extend(f"  - {name}" for name in enabled_hard_constraints or ["(none)"])
 
         super().__init__("\n".join(lines))
+
+
+class SolveCancelledError(RuntimeError):
+    """The run was cancelled before CP-SAT found a feasible timetable."""
+
+    def __init__(self, status: str) -> None:
+        self.status = status
+        super().__init__(f"Cancelled before a feasible timetable was found (status={status})")
 
 
 @dataclass
@@ -189,11 +198,33 @@ def _workers_within_memory(requested: int) -> int:
     return max(1, min(requested, by_memory))
 
 
+def _watch_for_cancellation(
+    solver: cp_model.CpSolver, cancel_event: threading.Event, stop: threading.Event
+) -> None:
+    """Call ``solver.stop_search()`` as soon as ``cancel_event`` is set.
+
+    ``stop`` lets ``solve()`` retire this thread once solving has finished on
+    its own, so a completed solve doesn't leave a thread polling forever.
+    """
+
+    while not stop.is_set():
+        if cancel_event.wait(timeout=0.5):
+            solver.stop_search()
+            return
+
+
 def solve(
     problem: SchedulingProblem,
     config: TimetableConfig | None = None,
+    *,
+    cancel_event: threading.Event | None = None,
 ) -> SolverResult:
-    """Solve the timetable placement and room problem using CP-SAT."""
+    """Solve the timetable placement and room problem using CP-SAT.
+
+    ``cancel_event``, when given, is polled from a background thread; setting
+    it calls CP-SAT's ``stop_search()`` so a run can be cancelled from outside
+    this call (e.g. an OS signal handler in the process running the solve).
+    """
 
     config = config or TimetableConfig()
 
@@ -211,10 +242,26 @@ def solve(
     if config.solver.random_seed is not None:
         solver.parameters.random_seed = config.solver.random_seed
 
-    status = solver.solve(context.model)
+    watcher = None
+    watcher_stop = threading.Event()
+    if cancel_event is not None:
+        watcher = threading.Thread(
+            target=_watch_for_cancellation,
+            args=(solver, cancel_event, watcher_stop),
+            daemon=True,
+        )
+        watcher.start()
+
+    try:
+        status = solver.solve(context.model)
+    finally:
+        watcher_stop.set()
+
     status_name = solver.status_name(status)
 
     if status not in (cp_model.OPTIMAL, cp_model.FEASIBLE):
+        if cancel_event is not None and cancel_event.is_set():
+            raise SolveCancelledError(status_name)
         raise InfeasibleTimetableError(
             status_name,
             built.diagnostics,

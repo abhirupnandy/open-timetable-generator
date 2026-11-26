@@ -1,17 +1,22 @@
 """Timetable generation endpoints.
 
 A run is recorded in the ``timetable_runs`` table as soon as it is
-requested, then executed in a background thread (CP-SAT can take minutes).
-Each stage appends to the run's log. Failures are stored with a short
-summary (why it failed) and full detail (diagnostics or traceback), so
-past failures stay visible after a restart. Exports go to
-``<output_dir>/runs/<id>/``.
+requested, then executed in a standalone OS process (``app.solver_worker``;
+CP-SAT can take minutes) so it can be cancelled and so it works correctly
+under multiple uvicorn workers. Each stage appends to the run's log.
+Failures are stored with a short summary (why it failed) and full detail
+(diagnostics or traceback), so past failures stay visible after a restart.
+Exports go to ``<output_dir>/runs/<id>/``.
 """
 
 from __future__ import annotations
 
 import json
 import logging
+import os
+import signal
+import subprocess
+import sys
 import threading
 import time
 import traceback
@@ -58,11 +63,32 @@ from app.optimisation.score_report import (
     summary_sheet_rows,
     write_score_report,
 )
-from app.optimisation.solver import InfeasibleTimetableError, SolverResult, solve
+from app.optimisation.solver import (
+    InfeasibleTimetableError,
+    SolveCancelledError,
+    SolverResult,
+    solve,
+)
 
 logger = logging.getLogger("timetable.runs")
 
 router = APIRouter(prefix="/timetable", tags=["Timetable"])
+
+# Repo root, so the solver worker subprocess can be launched with `-m` from a
+# known ``cwd`` regardless of the API process's own working directory.
+_REPO_ROOT = Path(__file__).resolve().parents[3]
+
+
+def _pid_alive(pid: int) -> bool:
+    try:
+        os.kill(pid, 0)
+    except ProcessLookupError:
+        return False
+    except PermissionError:
+        return True
+    except OSError:
+        return False
+    return True
 
 EXPORT_FILES = {
     "timetable_master.csv": "Master CSV",
@@ -120,6 +146,7 @@ def run_summary(run: TimetableRun) -> dict:
         "solver_status": run.solver_status,
         "total_weighted_penalty": run.total_weighted_penalty,
         "error": run.error_summary,
+        "cancel_requested": run.cancel_requested,
     }
 
 
@@ -140,14 +167,26 @@ def run_detail(run: TimetableRun) -> dict:
 
 
 class RunManager:
-    """Starts runs in background threads and records them in the database."""
+    """Starts runs in a separate OS process and records them in the database.
 
-    def __init__(self, session_factory: sessionmaker, output_dir: Path) -> None:
+    The solve itself happens in ``app.solver_worker``, a standalone process
+    spawned per run. That keeps a run cancellable (it has its own PID to
+    signal) and correct under multiple uvicorn workers (state lives in the
+    database and the OS process table, not in one worker's thread objects).
+    """
+
+    def __init__(
+        self, session_factory: sessionmaker, output_dir: Path, *, recover: bool = True
+    ) -> None:
         self.session_factory = session_factory
         self.output_dir = Path(output_dir)
         self._lock = threading.Lock()
-        self._threads: dict[str, threading.Thread] = {}
-        self._recover_interrupted_runs()
+        self._processes: dict[str, subprocess.Popen] = {}
+        if recover:
+            self._recover_interrupted_runs()
+
+    def _database_url(self) -> str:
+        return str(self.session_factory.kw["bind"].url)
 
     def _recover_interrupted_runs(self) -> None:
         try:
@@ -156,6 +195,10 @@ class RunManager:
                     select(TimetableRun).where(TimetableRun.status == "running")
                 ).all()
                 for run in stale:
+                    if run.pid and _pid_alive(run.pid):
+                        # Still solving in its own process; it will update
+                        # itself when it finishes.
+                        continue
                     run.status = "failed"
                     run.error_summary = "The server stopped while this run was in progress."
                     run.error_detail = (
@@ -201,19 +244,73 @@ class RunManager:
                 db.refresh(run)
                 db.expunge(run)
 
-            thread = threading.Thread(target=self._execute, args=(run.id, config), daemon=True)
-            self._threads[run.id] = thread
-            thread.start()
+            config_dir = self.files_dir(run.id)
+            config_dir.mkdir(parents=True, exist_ok=True)
+            config_path = config_dir / "_config.json"
+            config_path.write_text(config.model_dump_json())
+
+            env = {
+                **os.environ,
+                "DATABASE_URL": self._database_url(),
+                "OUTPUT_DIR": str(self.output_dir),
+            }
+            process = subprocess.Popen(
+                [sys.executable, "-m", "app.solver_worker", run.id, str(config_path)],
+                cwd=str(_REPO_ROOT),
+                env=env,
+            )
+            self._processes[run.id] = process
+            self._update(run.id, pid=process.pid)
+            run.pid = process.pid
             return run
 
     def wait(self, run_id: str, timeout: float = 120.0) -> None:
-        """Block until a run's thread finishes (used by tests)."""
+        """Block until a run's process finishes (used by tests)."""
 
-        thread = self._threads.get(run_id)
-        if thread is not None:
-            thread.join(timeout)
+        process = self._processes.get(run_id)
+        if process is not None:
+            try:
+                process.wait(timeout)
+            except subprocess.TimeoutExpired:
+                pass
+            return
+
+        # No local handle to the process (e.g. a different API worker
+        # started it): poll the database instead.
+        deadline = time.monotonic() + timeout
+        while time.monotonic() < deadline:
+            with self.session_factory() as db:
+                run = db.get(TimetableRun, run_id)
+                if run is None or run.status != "running":
+                    return
+            time.sleep(0.2)
+
+    def cancel(self, run_id: str) -> TimetableRun:
+        with self.session_factory() as db:
+            run = db.get(TimetableRun, run_id)
+            if run is None:
+                raise HTTPException(status_code=404, detail=f"Run {run_id} not found")
+            if run.status != "running":
+                raise HTTPException(
+                    status_code=status.HTTP_409_CONFLICT, detail=f"Run {run_id} is not running"
+                )
+            run.cancel_requested = True
+            run.log = (run.log or "") + f"{_stamp()} Cancellation requested\n"
+            db.commit()
+            db.refresh(run)
+            db.expunge(run)
+            pid = run.pid
+
+        if pid:
+            try:
+                os.kill(pid, signal.SIGTERM)
+            except ProcessLookupError:
+                pass
+        return run
 
     # -- worker -----------------------------------------------------------
+    # Executed inside the solver worker subprocess (see app.solver_worker),
+    # not the API process.
 
     def _update(self, run_id: str, **values) -> None:
         log_line = values.pop("log_line", None)
@@ -231,10 +328,15 @@ class RunManager:
         logger.info("[run %s] %s", run_id, message)
         self._update(run_id, stage=stage, log_line=message)
 
-    def _execute(self, run_id: str, config: TimetableConfig) -> None:
+    def _execute(
+        self,
+        run_id: str,
+        config: TimetableConfig,
+        cancel_event: threading.Event | None = None,
+    ) -> None:
         start = time.perf_counter()
         try:
-            result_data, files, solver_result = self._run(run_id, config)
+            result_data, files, solver_result = self._run(run_id, config, cancel_event)
             report = result_data["score_report"]
             validation = result_data["validation"]
             values = {
@@ -285,9 +387,17 @@ class RunManager:
                 finished_at=datetime.now(UTC),
                 elapsed_seconds=time.perf_counter() - start,
             )
-            self._threads.pop(run_id, None)
+            self._processes.pop(run_id, None)
 
-    def _run(self, run_id: str, config: TimetableConfig) -> tuple[dict, list[str], SolverResult]:
+    def _run(
+        self,
+        run_id: str,
+        config: TimetableConfig,
+        cancel_event: threading.Event | None = None,
+    ) -> tuple[dict, list[str], SolverResult]:
+        if cancel_event is not None and cancel_event.is_set():
+            raise RunFailure("Run cancelled by request.", "Cancelled before loading started.")
+
         self._stage(run_id, "loading", "Loading scheduling data from the database")
 
         with self.session_factory() as db:
@@ -296,6 +406,11 @@ class RunManager:
 
         sessions = len(timetable_input.sessions)
         self._update(run_id, session_count=sessions)
+
+        if cancel_event is not None and cancel_event.is_set():
+            raise RunFailure(
+                "Run cancelled by request.", "Cancelled after loading, before solving."
+            )
 
         if not sessions:
             raise RunFailure(
@@ -312,13 +427,21 @@ class RunManager:
         )
 
         try:
-            result = solve(SchedulingProblem(timetable_input=timetable_input), config)
+            result = solve(
+                SchedulingProblem(timetable_input=timetable_input),
+                config,
+                cancel_event=cancel_event,
+            )
         except (PreSolveError, EmptyDomainsError) as exc:
             items = getattr(exc, "diagnostics", [])
             raise RunFailure(
                 f"Pre-solve checks found {len(items) or 'some'} problem(s) that make the "
                 "timetable impossible. Fix the data or relax the listed constraints.",
                 str(exc),
+            ) from exc
+        except SolveCancelledError as exc:
+            raise RunFailure(
+                "Run cancelled by request before a feasible timetable was found.", str(exc)
             ) from exc
         except InfeasibleTimetableError as exc:
             if exc.status == "INFEASIBLE":
@@ -332,6 +455,13 @@ class RunManager:
                     "Increase the time limit or relax constraints."
                 )
             raise RunFailure(summary, str(exc)) from exc
+
+        if cancel_event is not None and cancel_event.is_set():
+            raise RunFailure(
+                "Run cancelled by request.",
+                "CP-SAT had already found a feasible timetable when the cancellation arrived; "
+                "the run was stopped and the partial result was discarded. Start a new run.",
+            )
 
         self._stage(
             run_id,
@@ -634,6 +764,11 @@ def get_run(
         if run.status != "succeeded":
             raise HTTPException(status_code=404, detail=f"Run {run_id} not found")
         return _faculty_detail(run, _own_faculty(db, user))
+
+
+@router.post("/runs/{run_id}/cancel", dependencies=STAFF)
+def cancel_run(run_id: str, manager: RunManager = Depends(get_run_manager)) -> dict:
+    return run_summary(manager.cancel(run_id))
 
 
 @router.delete("/runs/{run_id}", status_code=status.HTTP_204_NO_CONTENT, dependencies=STAFF)

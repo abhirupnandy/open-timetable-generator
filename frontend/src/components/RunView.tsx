@@ -1,4 +1,4 @@
-import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect } from "react";
 import { Link } from "react-router-dom";
 
@@ -7,6 +7,7 @@ import { formatDateTime, humanize } from "../lib/format";
 import type { RunDetail } from "../lib/types";
 import { Badge } from "./Badge";
 import { ErrorBox, Loading } from "./States";
+import { useToast } from "./Toasts";
 
 const STAGES = ["queued", "loading", "solving", "validating", "exporting", "done"];
 
@@ -40,13 +41,35 @@ export function RunPanel({ runId }: { runId: string }) {
 }
 
 function RunProgress({ run }: { run: RunDetail }) {
+  const queryClient = useQueryClient();
+  const toast = useToast();
   const percent = Math.min(100, (run.elapsed_seconds / run.max_time_seconds) * 100);
   const current = STAGES.indexOf(run.stage);
+
+  const cancel = useMutation({
+    mutationFn: () => api.cancelRun(run.id),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["run", run.id] });
+      toast("Cancelling…");
+    },
+    onError: (err: Error) => toast(err.message, "bad"),
+  });
+
   return (
     <div className="card">
       <div className="card-head">
         <h2>Generating timetable{run.session_count ? ` for ${run.session_count} sessions` : ""}…</h2>
-        <Badge>running</Badge>
+        <div>
+          <Badge>{run.cancel_requested ? "cancelling" : "running"}</Badge>{" "}
+          <button
+            type="button"
+            className="button"
+            disabled={cancel.isPending || run.cancel_requested}
+            onClick={() => cancel.mutate()}
+          >
+            Cancel
+          </button>
+        </div>
       </div>
       <ol className="stages">
         {STAGES.slice(1, -1).map((stage, index) => (

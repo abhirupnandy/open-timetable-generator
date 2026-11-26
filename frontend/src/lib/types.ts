@@ -16,6 +16,7 @@ export interface RunSummary {
   solver_status: string | null;
   total_weighted_penalty: number | null;
   error: string | null;
+  cancel_requested: boolean;
 }
 
 export interface ScoreRow {
