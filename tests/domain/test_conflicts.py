@@ -168,6 +168,20 @@ def test_conflicts_in_entries_flags_overlapping_faculty_group_and_room():
     assert reasons == {"FACULTY", "ACADEMIC_GROUP", "ROOM"}
 
 
+def test_conflicts_in_entries_tolerates_missing_faculty_code():
+    # Runs made before faculty designations were recorded omit faculty_code
+    # entirely rather than setting it to None; the check must fall back to
+    # the faculty display name instead of raising KeyError.
+    first = make_entry(session_id="session-1", faculty="Dr A")
+    second = make_entry(session_id="session-2", faculty="Dr A")
+    del first["faculty_code"]
+    del second["faculty_code"]
+
+    violations = conflicts_in_entries([first, second])
+
+    assert {item["reason"] for item in violations} >= {"FACULTY"}
+
+
 def test_conflicts_in_entries_ignores_non_overlapping_or_distinct_entries():
     same_day_no_overlap = [
         make_entry(session_id="session-1", start_period=1, end_period=1),

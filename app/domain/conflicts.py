@@ -27,13 +27,15 @@ def conflicts_in_entries(entries: list[dict]) -> list[dict]:
         for second in entries[index + 1 :]:
             if not _entries_overlap(first, second):
                 continue
-            if first["faculty_code"] and first["faculty_code"] == second["faculty_code"]:
+            first_faculty = first.get("faculty_code") or first.get("faculty")
+            second_faculty = second.get("faculty_code") or second.get("faculty")
+            if first_faculty and first_faculty == second_faculty:
                 violations.append(
                     {
                         "reason": "FACULTY",
                         "message": (
                             f"{first['session_id']} and {second['session_id']} both use "
-                            f"faculty {first['faculty_code']} on {first['day']}"
+                            f"faculty {first_faculty} on {first['day']}"
                         ),
                     }
                 )
