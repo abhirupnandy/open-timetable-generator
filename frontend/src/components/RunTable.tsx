@@ -31,7 +31,10 @@ export function RunTable({ runs, shownId, onShow, onDelete, onTogglePublish }: R
             <tr key={run.id} className={run.id === shownId ? "selected" : ""}>
               <td>{formatDateTime(run.started_at)}</td>
               <td>
-                <Badge>{run.status}</Badge> {run.published && <Badge kind="ok">published</Badge>}
+                <Badge>{run.status}</Badge> {run.published && <Badge kind="ok">published</Badge>}{" "}
+                {run.is_edited && (
+                  <Badge title={`Derived from run ${run.source_run_id}`}>edited</Badge>
+                )}
               </td>
               <td>{run.solver_status && <Badge>{run.solver_status}</Badge>}</td>
               <td className="num">{run.elapsed_seconds.toFixed(1)}</td>

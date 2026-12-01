@@ -42,6 +42,8 @@ export const runSummary: RunSummary = {
   error: null,
   cancel_requested: false,
   published: false,
+  source_run_id: null,
+  is_edited: false,
 };
 
 export const runDetail: RunDetail = {

@@ -10,6 +10,10 @@ const KINDS: Record<string, string> = {
   mismatch: "bad",
 };
 
-export function Badge({ children, kind }: { children: string; kind?: string }) {
-  return <span className={`badge ${kind ?? KINDS[children] ?? ""}`}>{children}</span>;
+export function Badge({ children, kind, title }: { children: string; kind?: string; title?: string }) {
+  return (
+    <span className={`badge ${kind ?? KINDS[children] ?? ""}`} title={title}>
+      {children}
+    </span>
+  );
 }

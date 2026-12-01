@@ -3,6 +3,63 @@ from __future__ import annotations
 from app.domain.placement import SessionPlacement, placements_overlap
 
 
+def _entries_overlap(first: dict, second: dict) -> bool:
+    if first["day"] != second["day"]:
+        return False
+    return first["start_period"] <= second["end_period"] and second["start_period"] <= first["end_period"]
+
+
+def conflicts_in_entries(entries: list[dict]) -> list[dict]:
+    """Best-effort pairwise conflict check over serialized timetable entries.
+
+    Operates directly on the ``entries`` shape stored in a run's
+    ``result_json`` (day/start_period/end_period/faculty_code/group_code/
+    room strings), without reconstructing ``SessionPlacement``/``Timetable``
+    domain objects. Only catches double-booking of faculty, academic group
+    or room; it cannot check room capacity/type, faculty/room availability
+    windows, locks or workload caps since those need the original
+    ``TimetableInput``, which isn't reconstructable from the stored entries
+    alone.
+    """
+
+    violations: list[dict] = []
+    for index, first in enumerate(entries):
+        for second in entries[index + 1 :]:
+            if not _entries_overlap(first, second):
+                continue
+            if first["faculty_code"] and first["faculty_code"] == second["faculty_code"]:
+                violations.append(
+                    {
+                        "reason": "FACULTY",
+                        "message": (
+                            f"{first['session_id']} and {second['session_id']} both use "
+                            f"faculty {first['faculty_code']} on {first['day']}"
+                        ),
+                    }
+                )
+            if first["group_code"] == second["group_code"]:
+                violations.append(
+                    {
+                        "reason": "ACADEMIC_GROUP",
+                        "message": (
+                            f"{first['session_id']} and {second['session_id']} both use "
+                            f"group {first['group_code']} on {first['day']}"
+                        ),
+                    }
+                )
+            if first["room"] and first["room"] == second["room"]:
+                violations.append(
+                    {
+                        "reason": "ROOM",
+                        "message": (
+                            f"{first['session_id']} and {second['session_id']} both use "
+                            f"room {first['room']} on {first['day']}"
+                        ),
+                    }
+                )
+    return violations
+
+
 def faculty_conflict(
     first: SessionPlacement,
     second: SessionPlacement,

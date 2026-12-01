@@ -201,6 +201,147 @@ def test_publish_controls_faculty_visibility(client, run_manager):
     assert client.get(f"/api/v1/timetable/runs/{second['id']}").json()["published"] is True
 
 
+def test_edit_run_creates_derived_run_without_touching_the_source(client, run_manager):
+    _seed_minimal(client)
+    school_id = client.get("/api/v1/schools").json()[0]["id"]
+    client.post(
+        "/api/v1/rooms",
+        json={
+            "code": "R2",
+            "name": "Room 2",
+            "room_type": "CLASSROOM",
+            "capacity": 60,
+            "school_id": school_id,
+        },
+    )
+    client.post(
+        "/api/v1/faculty",
+        json={
+            "employee_id": "F2",
+            "name": "Dr Two",
+            "email": "two@example.edu",
+            "designation": "ASSISTANT_PROFESSOR",
+            "school_id": school_id,
+        },
+    )
+
+    source = _start(client, run_manager)
+    assert source["status"] == "succeeded"
+    source_json = client.get(f"/api/v1/timetable/runs/{source['id']}").json()
+    entry = source_json["result"]["entries"][0]
+
+    response = client.post(
+        f"/api/v1/timetable/runs/{source['id']}/edit",
+        json={
+            "edits": [
+                {
+                    "session_id": entry["session_id"],
+                    "day": entry["day"],
+                    "start_period": entry["start_period"],
+                    "room": "R2",
+                    "faculty_code": "F2",
+                }
+            ]
+        },
+    )
+    assert response.status_code == 201
+    edited = response.json()
+    assert edited["id"] != source["id"]
+    assert edited["source_run_id"] == source["id"]
+    assert edited["is_edited"] is True
+    assert edited["status"] == "succeeded"
+    assert edited["published"] is False
+
+    edited_entry = next(
+        row for row in edited["result"]["entries"] if row["session_id"] == entry["session_id"]
+    )
+    assert edited_entry["room"] == "Room 2"
+    assert edited_entry["faculty_code"] == "F2"
+    assert {item["name"] for item in edited["files"]} == {
+        "config_snapshot.json",
+        "input_snapshot.json",
+    }
+
+    # The source run is untouched.
+    untouched = client.get(f"/api/v1/timetable/runs/{source['id']}").json()
+    original_entry = next(
+        row for row in untouched["result"]["entries"] if row["session_id"] == entry["session_id"]
+    )
+    assert original_entry["room"] != "Room 2"
+    assert original_entry["faculty_code"] != "F2"
+
+
+def test_edit_run_allows_saving_a_conflicting_edit_but_blocks_publish(client, run_manager):
+    _seed_minimal(client)
+    source = _start(client, run_manager)
+    entries = client.get(f"/api/v1/timetable/runs/{source['id']}").json()["result"]["entries"]
+    assert len(entries) >= 2
+    first, second = entries[0], entries[1]
+
+    response = client.post(
+        f"/api/v1/timetable/runs/{source['id']}/edit",
+        json={
+            "edits": [
+                {
+                    "session_id": first["session_id"],
+                    "day": second["day"],
+                    "start_period": second["start_period"],
+                }
+            ]
+        },
+    )
+    assert response.status_code == 201
+    edited = response.json()
+    assert edited["status"] == "failed"
+    assert edited["result"]["validation"]["is_valid"] is False
+    assert edited["result"]["validation"]["conflicts"] > 0
+
+    publish = client.post(f"/api/v1/timetable/runs/{edited['id']}/publish")
+    assert publish.status_code == 409
+
+
+def test_edit_run_rejects_unknown_session_room_or_faculty(client, run_manager):
+    _seed_minimal(client)
+    source = _start(client, run_manager)
+    entry = client.get(f"/api/v1/timetable/runs/{source['id']}").json()["result"]["entries"][0]
+
+    missing_session = client.post(
+        f"/api/v1/timetable/runs/{source['id']}/edit",
+        json={"edits": [{"session_id": "nope", "day": entry["day"], "start_period": 1}]},
+    )
+    assert missing_session.status_code == 404
+
+    bad_room = client.post(
+        f"/api/v1/timetable/runs/{source['id']}/edit",
+        json={
+            "edits": [
+                {
+                    "session_id": entry["session_id"],
+                    "day": entry["day"],
+                    "start_period": entry["start_period"],
+                    "room": "DOES-NOT-EXIST",
+                }
+            ]
+        },
+    )
+    assert bad_room.status_code == 422
+
+    bad_faculty = client.post(
+        f"/api/v1/timetable/runs/{source['id']}/edit",
+        json={
+            "edits": [
+                {
+                    "session_id": entry["session_id"],
+                    "day": entry["day"],
+                    "start_period": entry["start_period"],
+                    "faculty_code": "DOES-NOT-EXIST",
+                }
+            ]
+        },
+    )
+    assert bad_faculty.status_code == 422
+
+
 def test_cannot_publish_unknown_or_unfinished_run(client, run_manager):
     assert client.post("/api/v1/timetable/runs/missing/publish").status_code == 404
 

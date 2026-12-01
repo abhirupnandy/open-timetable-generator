@@ -1,5 +1,6 @@
 from app.domain.conflicts import (
     academic_group_conflict,
+    conflicts_in_entries,
     faculty_conflict,
 )
 from app.domain.placement import SessionPlacement
@@ -141,3 +142,47 @@ def test_no_academic_group_conflict_when_times_do_not_overlap():
     )
 
     assert not academic_group_conflict(first, second)
+
+
+def make_entry(**overrides) -> dict:
+    entry = {
+        "session_id": "session-1",
+        "day": "MONDAY",
+        "start_period": 2,
+        "end_period": 2,
+        "group_code": "G1",
+        "faculty_code": "F1",
+        "room": "R1",
+    }
+    entry.update(overrides)
+    return entry
+
+
+def test_conflicts_in_entries_flags_overlapping_faculty_group_and_room():
+    first = make_entry(session_id="session-1")
+    second = make_entry(session_id="session-2")
+
+    violations = conflicts_in_entries([first, second])
+
+    reasons = {item["reason"] for item in violations}
+    assert reasons == {"FACULTY", "ACADEMIC_GROUP", "ROOM"}
+
+
+def test_conflicts_in_entries_ignores_non_overlapping_or_distinct_entries():
+    same_day_no_overlap = [
+        make_entry(session_id="session-1", start_period=1, end_period=1),
+        make_entry(session_id="session-2", start_period=2, end_period=2),
+    ]
+    assert conflicts_in_entries(same_day_no_overlap) == []
+
+    different_resources = [
+        make_entry(session_id="session-1", faculty_code="F1", group_code="G1", room="R1"),
+        make_entry(session_id="session-2", faculty_code="F2", group_code="G2", room="R2"),
+    ]
+    assert conflicts_in_entries(different_resources) == []
+
+    online_sessions = [
+        make_entry(session_id="session-1", faculty_code="F1", group_code="G1", room=None),
+        make_entry(session_id="session-2", faculty_code="F2", group_code="G2", room=None),
+    ]
+    assert conflicts_in_entries(online_sessions) == []

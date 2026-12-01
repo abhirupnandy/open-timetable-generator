@@ -2,15 +2,42 @@ import { humanize, hue } from "../lib/format";
 import { dayCells, entryFacultyLabel, type GridView } from "../lib/timetable";
 import type { BlockedSlot, CalendarInfo, TimetableEntry } from "../lib/types";
 
-function SessionCard({ entry, view }: { entry: TimetableEntry; view: GridView }) {
+function SessionCard({
+  entry,
+  view,
+  onEdit,
+}: {
+  entry: TimetableEntry;
+  view: GridView;
+  onEdit?: (entry: TimetableEntry) => void;
+}) {
   const meta = [
     view !== "group" ? entry.group_code : null,
     view !== "faculty" ? entryFacultyLabel(entry) : null,
     view !== "room" ? entry.room ?? "Online" : null,
   ].filter(Boolean);
 
+  const title = `${entry.subject} · ${entry.group_code} · ${entryFacultyLabel(entry)} · ${entry.room ?? "Online"}`;
+
   return (
-    <div className="session" style={{ "--hue": hue(entry.subject) } as React.CSSProperties} title={`${entry.subject} · ${entry.group_code} · ${entryFacultyLabel(entry)} · ${entry.room ?? "Online"}`}>
+    <div
+      className={`session${onEdit ? " session-editable" : ""}`}
+      style={{ "--hue": hue(entry.subject) } as React.CSSProperties}
+      title={onEdit ? `${title} (click to edit)` : title}
+      role={onEdit ? "button" : undefined}
+      tabIndex={onEdit ? 0 : undefined}
+      onClick={onEdit ? () => onEdit(entry) : undefined}
+      onKeyDown={
+        onEdit
+          ? (event) => {
+              if (event.key === "Enter" || event.key === " ") {
+                event.preventDefault();
+                onEdit(entry);
+              }
+            }
+          : undefined
+      }
+    >
       <div className="s-title">{entry.subject}</div>
       <div className="s-meta">{meta.join(" · ")}</div>
     </div>
@@ -22,9 +49,10 @@ interface GridProps {
   calendar: CalendarInfo;
   view: GridView;
   blocked: BlockedSlot[];
+  onEditSession?: (entry: TimetableEntry) => void;
 }
 
-export function TimetableGrid({ entries, calendar, view, blocked }: GridProps) {
+export function TimetableGrid({ entries, calendar, view, blocked, onEditSession }: GridProps) {
   const lunch = calendar.lunch_after_period;
 
   return (
@@ -64,7 +92,7 @@ export function TimetableGrid({ entries, calendar, view, blocked }: GridProps) {
                 return (
                   <td key={cell.period} colSpan={cell.span}>
                     {cell.entries.map((entry) => (
-                      <SessionCard key={entry.session_id} entry={entry} view={view} />
+                      <SessionCard key={entry.session_id} entry={entry} view={view} onEdit={onEditSession} />
                     ))}
                   </td>
                 );

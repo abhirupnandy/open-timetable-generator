@@ -3,11 +3,14 @@ import type {
   CreatedAccount,
   CurrentUser,
   DataSummary,
+  FacultyOption,
   ImportResult,
   JsonSchema,
+  RoomOption,
   Row,
   RunDetail,
   RunSummary,
+  SessionEditPayload,
   TimetableConfig,
 } from "./types";
 
@@ -112,7 +115,18 @@ export const api = {
   cancelRun: (id: string) => request<RunSummary>(`/timetable/runs/${id}/cancel`, { method: "POST" }),
   publishRun: (id: string) => request<RunSummary>(`/timetable/runs/${id}/publish`, { method: "POST" }),
   unpublishRun: (id: string) => request<RunSummary>(`/timetable/runs/${id}/unpublish`, { method: "POST" }),
+  editRun: (runId: string, edits: SessionEditPayload[]) =>
+    request<RunDetail>(`/timetable/runs/${runId}/edit`, { method: "POST", body: { edits } }),
   fileUrl: (runId: string, name: string) => `${API_BASE}/timetable/runs/${runId}/files/${name}`,
+
+  rooms: () =>
+    request<{ code: string; name: string }[]>("/rooms").then((rows) =>
+      rows.map((row) => ({ code: row.code, name: row.name }) as RoomOption),
+    ),
+  faculty: () =>
+    request<{ employee_id: string; name: string; designation: string }[]>("/faculty").then((rows) =>
+      rows.map((row) => ({ code: row.employee_id, name: row.name, designation: row.designation }) as FacultyOption),
+    ),
 
   pdfUrl: (runId: string, by: string, entities: string[] = [], download = false) => {
     const params = new URLSearchParams({ by });

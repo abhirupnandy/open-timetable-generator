@@ -1,16 +1,18 @@
-import { useQuery } from "@tanstack/react-query";
-import { useMemo } from "react";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useMemo, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 
+import { SessionEditModal } from "../components/SessionEditModal";
 import { Page } from "../components/Layout";
 import { ErrorBox, Loading } from "../components/States";
 import { TimetableGrid } from "../components/TimetableGrid";
+import { useToast } from "../components/Toasts";
 import { api } from "../lib/api";
 import { useAuth } from "../lib/auth";
 import { formatDateTime, humanize } from "../lib/format";
 import { useConfig, useStoredState } from "../lib/hooks";
-import { blockedFor, entityOptions, entriesFor, type GridView } from "../lib/timetable";
-import type { BlockedSlot, RunResult } from "../lib/types";
+import { applyPendingEdits, blockedFor, entityOptions, entriesFor, type GridView } from "../lib/timetable";
+import type { BlockedSlot, RunResult, SessionEditPayload, TimetableEntry } from "../lib/types";
 
 const VIEWS: GridView[] = ["group", "faculty", "room"];
 
@@ -99,7 +101,17 @@ export function Timetable() {
             </select>
           </label>
           {run.error ? null : result ? (
-            <GridSection key={runId} runId={runId} detail={result} blocked={blocked} facultyOnly={!isStaff} />
+            <GridSection
+              key={runId}
+              runId={runId}
+              detail={result}
+              blocked={blocked}
+              facultyOnly={!isStaff}
+              onEdited={(newRunId) => {
+                setSelected(newRunId);
+                setParams({});
+              }}
+            />
           ) : (
             <Loading />
           )}
@@ -115,11 +127,13 @@ function GridSection({
   detail,
   blocked,
   facultyOnly,
+  onEdited,
 }: {
   runId: string;
   detail: RunResult;
   blocked: BlockedSlot[];
   facultyOnly: boolean;
+  onEdited: (newRunId: string) => void;
 }) {
   const [storedView, setView] = useStoredState<GridView>("ttBy", "group");
   const [storedEntity, setEntity] = useStoredState("ttEntity", "");
@@ -130,9 +144,35 @@ function GridSection({
   const values = list.map((option) => option.value);
   const entity = values.includes(storedEntity) ? storedEntity : (values[0] ?? "");
   const current = list.find((option) => option.value === entity);
-  const shown = entity ? entriesFor(detail.entries, view, entity, detail.group_parents) : [];
+  const entries = entity ? entriesFor(detail.entries, view, entity, detail.group_parents) : [];
+
+  const queryClient = useQueryClient();
+  const toast = useToast();
+  const [pendingEdits, setPendingEdits] = useState<Record<string, SessionEditPayload>>({});
+  const [editingEntry, setEditingEntry] = useState<TimetableEntry | null>(null);
+  const rooms = useQuery({ queryKey: ["rooms"], queryFn: () => api.rooms(), enabled: !facultyOnly });
+  const faculty = useQuery({ queryKey: ["faculty"], queryFn: () => api.faculty(), enabled: !facultyOnly });
+
+  const shown = applyPendingEdits(entries, pendingEdits, rooms.data ?? []);
   const periods = shown.reduce((sum, entry) => sum + entry.end_period - entry.start_period + 1, 0);
   const days = new Set(shown.map((entry) => entry.day)).size;
+
+  const saveEdits = useMutation({
+    mutationFn: () => api.editRun(runId, Object.values(pendingEdits)),
+    onSuccess: (newRun) => {
+      queryClient.invalidateQueries({ queryKey: ["runs"] });
+      setPendingEdits({});
+      const invalid = newRun.result?.validation.is_valid === false;
+      toast(
+        invalid
+          ? `New run saved with ${newRun.result!.validation.conflicts} conflict(s) — it can't be published until fixed.`
+          : "New run saved from your edits.",
+        invalid ? "bad" : "",
+      );
+      if (!invalid) onEdited(newRun.id);
+    },
+    onError: (err: Error) => toast(err.message, "bad"),
+  });
 
   const step = (delta: number) => {
     const index = values.indexOf(entity);
@@ -195,6 +235,17 @@ function GridSection({
           PDF of all {view === "faculty" ? "faculty" : `${view}s`}
         </button>
       )}
+      {!facultyOnly && Object.keys(pendingEdits).length > 0 && (
+        <>
+          <span className="muted">{Object.keys(pendingEdits).length} change(s) queued</span>
+          <button className="button" onClick={() => setPendingEdits({})} disabled={saveEdits.isPending}>
+            Discard changes
+          </button>
+          <button className="button primary" onClick={() => saveEdits.mutate()} disabled={saveEdits.isPending}>
+            {saveEdits.isPending ? "Saving…" : "Save as new run"}
+          </button>
+        </>
+      )}
 
       <div style={{ flexBasis: "100%" }}>
         <h2>{current?.label ?? entity}</h2>
@@ -204,6 +255,7 @@ function GridSection({
             calendar={detail.calendar}
             view={view}
             blocked={blockedFor(view, entity, detail.group_parents, blocked, detail.calendar.group_blocked_slots)}
+            onEditSession={facultyOnly ? undefined : (entry) => setEditingEntry(entry)}
           />
         ) : (
           <div className="empty">{facultyOnly ? "You have no sessions in this timetable." : "Nothing to show."}</div>
@@ -212,8 +264,20 @@ function GridSection({
           <span>Hatched: blocked slot</span>
           <span>Striped column: lunch</span>
           {view === "group" && <span>Group view includes parent-group and batch sessions.</span>}
+          {!facultyOnly && <span>Click a session to queue a change · nothing is saved until you click Save as new run.</span>}
         </div>
       </div>
+      {editingEntry && rooms.data && faculty.data && (
+        <SessionEditModal
+          entry={editingEntry}
+          initial={pendingEdits[editingEntry.session_id]}
+          calendar={detail.calendar}
+          rooms={rooms.data}
+          faculty={faculty.data}
+          onSave={(edit) => setPendingEdits((current) => ({ ...current, [edit.session_id]: edit }))}
+          onClose={() => setEditingEntry(null)}
+        />
+      )}
     </>
   );
 }

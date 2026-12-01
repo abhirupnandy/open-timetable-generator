@@ -18,6 +18,8 @@ export interface RunSummary {
   error: string | null;
   cancel_requested: boolean;
   published: boolean;
+  source_run_id: string | null;
+  is_edited: boolean;
 }
 
 export interface ScoreRow {
@@ -92,6 +94,25 @@ export interface RunDetail extends RunSummary {
   log: string;
   files: { name: string; label: string }[];
   result: RunResult | null;
+}
+
+export interface RoomOption {
+  code: string;
+  name: string;
+}
+
+export interface FacultyOption {
+  code: string;
+  name: string;
+  designation: string;
+}
+
+export interface SessionEditPayload {
+  session_id: string;
+  day: string;
+  start_period: number;
+  room: string | null;
+  faculty_code: string | null;
 }
 
 export interface GroupBlockedSlot {

@@ -33,3 +33,5 @@ class TimetableRun(Base):
     pid: Mapped[int | None] = mapped_column(Integer, nullable=True)
     cancel_requested: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
     published: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False, index=True)
+    source_run_id: Mapped[str | None] = mapped_column(String(32), nullable=True, index=True)
+    is_edited: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)

@@ -1,7 +1,8 @@
 import { describe, expect, it } from "vitest";
 
 import { runDetail } from "../test/fixtures";
-import { blockedFor, dayCells, entityOptions, entriesFor, relatedGroups } from "./timetable";
+import { applyPendingEdits, blockedFor, dayCells, entityOptions, entriesFor, relatedGroups } from "./timetable";
+import type { RoomOption, SessionEditPayload } from "./types";
 
 const { entries, calendar, group_parents: parents } = runDetail.result!;
 
@@ -58,6 +59,56 @@ describe("dayCells", () => {
   it("merges consecutive periods of the same session", () => {
     const cells = dayCells(entries, "TUESDAY", calendar, blocked);
     expect(cells.map((cell) => (cell.kind === "sessions" ? cell.span : cell.kind))).toEqual([1, 1, "lunch", 2]);
+  });
+});
+
+describe("applyPendingEdits", () => {
+  const rooms: RoomOption[] = [
+    { code: "LH-1", name: "Hall" },
+    { code: "LAB-1", name: "Lab" },
+  ];
+
+  it("returns the entries unchanged when there are no pending edits", () => {
+    expect(applyPendingEdits(entries, {}, rooms)).toBe(entries);
+  });
+
+  it("overlays a pending edit's day/period/room/faculty onto the matching entry", () => {
+    const edit: SessionEditPayload = {
+      session_id: "a:1:s:1",
+      day: "TUESDAY",
+      start_period: 3,
+      room: "LAB-1",
+      faculty_code: "F9",
+    };
+
+    const result = applyPendingEdits(entries, { "a:1:s:1": edit }, rooms);
+    const edited = result.find((entry) => entry.session_id === "a:1:s:1")!;
+
+    expect(edited.day).toBe("TUESDAY");
+    expect(edited.start_period).toBe(3);
+    expect(edited.end_period).toBe(3); // 1-period session keeps its duration
+    expect(edited.room).toBe("Lab"); // resolved from the room code to its display name
+    expect(edited.faculty_code).toBe("F9");
+
+    // Untouched entries pass through unchanged.
+    expect(result.find((entry) => entry.session_id === "a:2:s:1")).toBe(entries[1]);
+  });
+
+  it("clears the room and keeps the current faculty when the edit says so", () => {
+    const edit: SessionEditPayload = {
+      session_id: "a:2:s:1",
+      day: "MONDAY",
+      start_period: 2,
+      room: null,
+      faculty_code: null,
+    };
+
+    const edited = applyPendingEdits(entries, { "a:2:s:1": edit }, rooms).find(
+      (entry) => entry.session_id === "a:2:s:1",
+    )!;
+
+    expect(edited.room).toBeNull();
+    expect(edited.faculty_code).toBe(entries[1].faculty_code);
   });
 });
 

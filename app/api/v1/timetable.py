@@ -36,8 +36,9 @@ from app.api.v1._common import get_config_store, get_timetable_config
 from app.api.v1.auth import get_current_user, is_staff, require_staff
 from app.core.config import settings
 from app.core.timetable_config import ConfigStore, TimetableConfig
-from app.db.models import Faculty, TimetableRun, User
+from app.db.models import Faculty, Room, TimetableRun, User
 from app.db.session import get_session_factory
+from app.domain.conflicts import conflicts_in_entries
 from app.domain.db_input import build_timetable_input_from_db
 from app.domain.db_render_data import load_render_metadata
 from app.domain.diagnostics import PreSolveError
@@ -109,6 +110,18 @@ class RunRequest(BaseModel):
     max_time_seconds: float | None = Field(default=None, gt=0, le=3600)
 
 
+class SessionEditRequest(BaseModel):
+    session_id: str
+    day: str
+    start_period: int = Field(gt=0)
+    room: str | None = None
+    faculty_code: str | None = None
+
+
+class EditRunRequest(BaseModel):
+    edits: list[SessionEditRequest] = Field(min_length=1)
+
+
 class RunFailure(Exception):
     """A run failed for a reason the user can act on."""
 
@@ -151,6 +164,8 @@ def run_summary(run: TimetableRun) -> dict:
         "error": run.error_summary,
         "cancel_requested": run.cancel_requested,
         "published": run.published,
+        "source_run_id": run.source_run_id,
+        "is_edited": run.is_edited,
     }
 
 
@@ -344,6 +359,114 @@ class RunManager:
             db.refresh(run)
             db.expunge(run)
         return run
+
+    def create_edited_run(self, source_id: str, edits: list[SessionEditRequest]) -> TimetableRun:
+        """Apply manual edits to a succeeded run's result, as a new derived run.
+
+        Never mutates the source run. The new run's status reflects whether
+        the edited entries still pass a best-effort conflict check
+        (``"succeeded"`` if clean, ``"failed"`` otherwise) so the existing
+        ``publish()`` guard (status must be ``"succeeded"``) naturally blocks
+        publishing an edit that introduces a conflict, without new gating
+        logic. Saving the edit itself is never rejected for conflicts.
+        """
+
+        with self.session_factory() as db:
+            source = db.get(TimetableRun, source_id)
+            if source is None:
+                raise HTTPException(status_code=404, detail=f"Run {source_id} not found")
+            if source.status != "succeeded" or not source.result_json:
+                raise HTTPException(
+                    status_code=status.HTTP_409_CONFLICT,
+                    detail="Only a succeeded run with a result can be edited",
+                )
+            result = json.loads(source.result_json)
+            entries_by_id = {entry["session_id"]: entry for entry in result.get("entries", [])}
+
+            rooms_by_code = {room.code: room for room in db.scalars(select(Room)).all()}
+            faculty_by_code = {
+                member.employee_id: member for member in db.scalars(select(Faculty)).all()
+            }
+
+            for edit in edits:
+                entry = entries_by_id.get(edit.session_id)
+                if entry is None:
+                    raise HTTPException(
+                        status_code=404,
+                        detail=f"Session {edit.session_id} is not in run {source_id}",
+                    )
+                if edit.room is not None and edit.room not in rooms_by_code:
+                    raise HTTPException(
+                        status_code=422, detail=f"Unknown room code {edit.room!r}"
+                    )
+                if edit.faculty_code is not None and edit.faculty_code not in faculty_by_code:
+                    raise HTTPException(
+                        status_code=422,
+                        detail=f"Unknown faculty code {edit.faculty_code!r}",
+                    )
+
+                duration = entry["end_period"] - entry["start_period"]
+                entry["day"] = edit.day
+                entry["start_period"] = edit.start_period
+                entry["end_period"] = edit.start_period + duration
+                entry["room"] = rooms_by_code[edit.room].name if edit.room is not None else None
+                if edit.faculty_code is not None:
+                    member = faculty_by_code[edit.faculty_code]
+                    entry["faculty"] = member.name
+                    entry["faculty_code"] = member.employee_id
+                    entry["faculty_designation"] = member.designation.value
+
+            violations = conflicts_in_entries(list(entries_by_id.values()))
+            result["validation"] = {
+                "is_valid": not violations,
+                "conflicts": len(violations),
+                "violations": violations,
+            }
+
+            new_id = uuid.uuid4().hex[:12]
+            now = datetime.now(UTC)
+            new_run = TimetableRun(
+                id=new_id,
+                status="succeeded" if not violations else "failed",
+                stage="done",
+                started_at=now,
+                finished_at=now,
+                elapsed_seconds=0.0,
+                max_time_seconds=source.max_time_seconds,
+                session_count=source.session_count,
+                solver_status=source.solver_status,
+                total_weighted_penalty=source.total_weighted_penalty,
+                error_summary=(
+                    None
+                    if not violations
+                    else f"{len(violations)} scheduling conflict(s) introduced by manual edit."
+                ),
+                log=f"{_stamp()} Derived from run {source_id} via manual edit\n",
+                result_json=json.dumps(result),
+                files_json="[]",
+                published=False,
+                source_run_id=source_id,
+                is_edited=True,
+            )
+            db.add(new_run)
+            db.commit()
+            db.refresh(new_run)
+            db.expunge(new_run)
+
+        source_files_dir = self.files_dir(source_id)
+        new_files_dir = self.files_dir(new_id)
+        new_files_dir.mkdir(parents=True, exist_ok=True)
+        carried_files: list[str] = []
+        for name in ("config_snapshot.json", "input_snapshot.json"):
+            source_path = source_files_dir / name
+            if source_path.exists():
+                (new_files_dir / name).write_bytes(source_path.read_bytes())
+                carried_files.append(name)
+        if carried_files:
+            self._update(new_id, files_json=json.dumps(carried_files))
+            new_run.files_json = json.dumps(carried_files)
+
+        return new_run
 
     # -- worker -----------------------------------------------------------
     # Executed inside the solver worker subprocess (see app.solver_worker),
@@ -819,6 +942,15 @@ def publish_run(run_id: str, manager: RunManager = Depends(get_run_manager)) -> 
 @router.post("/runs/{run_id}/unpublish", dependencies=STAFF)
 def unpublish_run(run_id: str, manager: RunManager = Depends(get_run_manager)) -> dict:
     return run_summary(manager.unpublish(run_id))
+
+
+@router.post("/runs/{run_id}/edit", status_code=status.HTTP_201_CREATED, dependencies=STAFF)
+def edit_run(
+    run_id: str,
+    payload: EditRunRequest,
+    manager: RunManager = Depends(get_run_manager),
+) -> dict:
+    return run_detail(manager.create_edited_run(run_id, payload.edits))
 
 
 @router.post("/runs/{run_id}/cancel", dependencies=STAFF)
