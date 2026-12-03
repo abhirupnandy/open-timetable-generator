@@ -56,10 +56,10 @@ function UserBox() {
       <div className="muted small">{role}</div>
       </div></div>
       <div className="user-actions">
-        <button className="button sidebar-action" onClick={() => setChanging(true)}>
+        <button type="button" className="button sidebar-action" onClick={() => setChanging(true)}>
           Change password
         </button>
-        <button className="button sidebar-action signout" onClick={() => void signOut()}>
+        <button type="button" className="button sidebar-action signout" onClick={() => void signOut()}>
           Log out
         </button>
       </div>

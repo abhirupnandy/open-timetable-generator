@@ -50,9 +50,10 @@ export function useSession() {
 export function AuthProvider({ user, children }: { user: CurrentUser; children: ReactNode }) {
   const queryClient = useQueryClient();
   const signOut = useCallback(async () => {
-    await api.logout().catch(() => undefined);
-    queryClient.clear();
+    // Update the UI immediately even if the backend is restarting or the
+    // session cookie has already expired.
     queryClient.setQueryData(["me"], null);
+    await api.logout().catch(() => undefined);
   }, [queryClient]);
 
   return (
