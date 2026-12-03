@@ -1,11 +1,12 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
 import { Link } from "../lib/navigation";
 
 import { ApiError, api } from "../lib/api";
 import { formatDateTime, humanize } from "../lib/format";
 import type { RunDetail } from "../lib/types";
 import { Badge } from "./Badge";
+import { Dialog } from "./Dialog";
 import { ErrorBox, Loading } from "./States";
 import { useToast } from "./Toasts";
 
@@ -67,10 +68,14 @@ function RunProgress({ run }: { run: RunDetail }) {
   const toast = useToast();
   const percent = run.max_time_seconds > 0 ? Math.min(100, (run.elapsed_seconds / run.max_time_seconds) * 100) : 0;
   const current = STAGES.indexOf(run.stage);
+  const [confirmCancel, setConfirmCancel] = useState(false);
+  const [cancelRequested, setCancelRequested] = useState(false);
 
   const cancel = useMutation({
     mutationFn: () => api.cancelRun(run.id),
     onSuccess: () => {
+      setCancelRequested(true);
+      setConfirmCancel(false);
       queryClient.invalidateQueries({ queryKey: ["run", run.id] });
       toast("Cancelling…");
     },
@@ -82,12 +87,12 @@ function RunProgress({ run }: { run: RunDetail }) {
       <div className="card-head">
         <h2>{run.stage === "queued" ? "Run details" : "Generating timetable"}{run.session_count ? ` · ${run.session_count} sessions` : ""}</h2>
         <div>
-            <Badge>{run.cancel_requested ? "cancelling" : humanize(run.stage)}</Badge>{" "}
+            <Badge>{run.cancel_requested || cancelRequested ? "cancelling" : humanize(run.stage)}</Badge>{" "}
           <button
             type="button"
             className="button"
-            disabled={cancel.isPending || run.cancel_requested}
-            onClick={() => cancel.mutate()}
+            disabled={cancel.isPending || run.cancel_requested || cancelRequested}
+            onClick={() => setConfirmCancel(true)}
           >
             Cancel
           </button>
@@ -108,6 +113,16 @@ function RunProgress({ run }: { run: RunDetail }) {
         <div style={{ width: `${percent}%` }} />
       </div>
       <RunLog log={run.log} />
+      <Dialog
+        open={confirmCancel}
+        small
+        title="Cancel timetable generation?"
+        onClose={() => setConfirmCancel(false)}
+        onSubmit={() => cancel.mutate()}
+        footer={<><button type="button" className="button" onClick={() => setConfirmCancel(false)}>Keep running</button><button type="submit" className="button danger" disabled={cancel.isPending}>Cancel run</button></>}
+      >
+        <p>The current CP-SAT search will stop and this run will be marked cancelled. No timetable result will be published.</p>
+      </Dialog>
     </div>
   );
 }

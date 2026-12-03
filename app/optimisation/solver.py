@@ -281,7 +281,7 @@ def _watch_for_cancellation(
     """
 
     while not stop.is_set():
-        if cancel_event.wait(timeout=0.5):
+        if cancel_event.wait(timeout=0.1):
             solver.stop_search()
             return
 
