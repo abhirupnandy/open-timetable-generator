@@ -65,12 +65,14 @@ class InfeasibleTimetableError(RuntimeError):
         enabled_hard_constraints: list[str],
         solver_stats: dict[str, int | float] | None = None,
         response_stats: str | None = None,
+        overlap_diagnostics: list[str] | None = None,
     ) -> None:
         self.status = status
         self.diagnostics = diagnostics
         self.enabled_hard_constraints = enabled_hard_constraints
         self.solver_stats = solver_stats or {}
         self.response_stats = response_stats or ""
+        self.overlap_diagnostics = overlap_diagnostics or []
 
         lines = [f"CP-SAT could not find a timetable. Status={status}"]
 
@@ -88,6 +90,9 @@ class InfeasibleTimetableError(RuntimeError):
         if self.response_stats:
             lines.append("CP-SAT response diagnostics:")
             lines.extend(f"  {line}" for line in self.response_stats.splitlines() if line.strip())
+        if self.overlap_diagnostics:
+            lines.append("Mandatory overlap diagnostics:")
+            lines.extend(f"  - {item}" for item in self.overlap_diagnostics)
 
         super().__init__("\n".join(lines))
 
@@ -201,6 +206,39 @@ def _add_solution_hint(context: ModelContext) -> None:
             context.model.add_hint(variable, 1 if index == best else 0)
 
 
+def _mandatory_overlap_diagnostics(context: ModelContext, config: TimetableConfig) -> list[str]:
+    """Find overlap families whose relaxation allows a feasible placement.
+
+    These checks are deliberately only run after CP-SAT proves the original
+    model infeasible; they provide a useful explanation without changing the
+    production model or its result.
+    """
+    findings: list[str] = []
+    families = {
+        "faculty": "faculty overlap",
+        "group": "student-group overlap",
+        "room": "room overlap",
+    }
+    for family, label in families.items():
+        diagnostic_model = build_model_context(
+            context.problem,
+            context.domains,
+            config,
+            context.hierarchy,
+            disabled_overlap=frozenset({family}),
+        )
+        apply_constraints(diagnostic_model)
+        diagnostic_solver = cp_model.CpSolver()
+        diagnostic_solver.parameters.max_time_in_seconds = 3.0
+        diagnostic_solver.parameters.num_search_workers = 1
+        status = diagnostic_solver.solve(diagnostic_model.model)
+        if status in (cp_model.OPTIMAL, cp_model.FEASIBLE):
+            findings.append(f"Relaxing {label} constraints makes the model feasible; inspect {label} conflicts.")
+        elif status == cp_model.UNKNOWN:
+            findings.append(f"Could not complete the {label} relaxation check within 3 seconds.")
+    return findings
+
+
 # CP-SAT workers on this model use roughly 250MB each (observed: ~2GB for 8
 # workers), which can exhaust a small server. ``_workers_within_memory`` caps
 # the configured worker count to what's actually available.
@@ -309,12 +347,14 @@ def solve(
         }
         response_stats = solver.response_stats()
         logger.warning("CP-SAT failed with %s\n%s", status_name, response_stats)
+        overlap_diagnostics = _mandatory_overlap_diagnostics(context, config)
         raise InfeasibleTimetableError(
             status_name,
             built.diagnostics,
             config.enabled_optional_hard_constraints(),
             solver_stats,
             response_stats,
+            overlap_diagnostics,
         )
 
     selected: list[SchedulingCandidate] = []

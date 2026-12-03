@@ -195,6 +195,7 @@ def build_model_context(
     config: TimetableConfig,
     hierarchy: GroupHierarchy,
     model: cp_model.CpModel | None = None,
+    disabled_overlap: frozenset[str] = frozenset(),
 ) -> ModelContext:
     """Create candidate variables, occupancy indexes and busy variables."""
 
@@ -243,13 +244,16 @@ def build_model_context(
     context.room_ids = tuple(sorted({key[0] for key in room_slot}))
 
     context.faculty_busy = _busy_variables(
-        model, "faculty_busy", context.faculty_ids, context.days, context.periods, faculty_slot
+        model, "faculty_busy", context.faculty_ids, context.days, context.periods, faculty_slot,
+        disabled="faculty" in disabled_overlap,
     )
     context.group_busy = _busy_variables(
-        model, "group_busy", context.leaf_ids, context.days, context.periods, population_slot
+        model, "group_busy", context.leaf_ids, context.days, context.periods, population_slot,
+        disabled="group" in disabled_overlap,
     )
     context.room_busy = _busy_variables(
-        model, "room_busy", context.room_ids, context.days, context.periods, room_slot
+        model, "room_busy", context.room_ids, context.days, context.periods, room_slot,
+        disabled="room" in disabled_overlap,
     )
 
     return context
@@ -262,6 +266,7 @@ def _busy_variables(
     days: tuple[Day, ...],
     periods: tuple[int, ...],
     index: dict[SlotKey, list[cp_model.IntVar]],
+    disabled: bool = False,
 ) -> dict[SlotKey, cp_model.IntVar]:
     busy: dict[SlotKey, cp_model.IntVar] = {}
 
@@ -275,9 +280,9 @@ def _busy_variables(
                     busy[key] = model.new_constant(0)
                     continue
 
-                var = model.new_bool_var(f"{prefix}:{entity_id}:{day}:{period}")
+                var = model.new_int_var(0, len(covering), f"{prefix}:{entity_id}:{day}:{period}") if disabled else model.new_bool_var(f"{prefix}:{entity_id}:{day}:{period}")
 
-                if len(covering) > 1:
+                if len(covering) > 1 and not disabled:
                     model.add_at_most_one(covering)
 
                 model.add(var == sum(covering))
