@@ -26,16 +26,14 @@ Institutional timetable-generation application: Django API and database integrat
 - pytest-asyncio
 - httpx
 - Ruff
-- Node.js 20+ (frontend): Next.js, React 19, TypeScript, TanStack Query, React Router, Vitest
+- Node.js 20+ (frontend): Next.js, React 19, TypeScript, TanStack Query, Vitest
 
 ## Project structure
 
 ```text
 open-timetable-generator/
 ├── app/
-│   ├── api/
-│   │   ├── router.py
-│   │   └── v1/
+│   ├── django_worker.py   # isolated Django/CP-SAT worker
 │   ├── core/              # settings, timetable_config.py (TOML config model)
 │   ├── db/
 │   │   └── models/
@@ -45,7 +43,7 @@ open-timetable-generator/
 │   ├── schemas/
 │   └── run_timetable.py   # command-line timetable generation
 ├── frontend/              # Next.js + React + TypeScript web UI
-│   └── src/{pages,components,lib}
+│   └── app/                # Next shell and catch-all route
 ├── config/
 │   └── timetable.toml     # calendar, solver and constraint configuration
 ├── tests/
@@ -115,12 +113,7 @@ The application does not call `Base.metadata.create_all()`; schema creation is m
 uv run --locked python manage.py runserver
 ```
 
-Then open:
-
-- Web UI: http://127.0.0.1:8000/
-- Health: http://127.0.0.1:8000/health
-
-Run Django on `:8001` for the API and Next.js on `:5090` for the web application.
+The API runs on `:8001`; the Next.js web application runs on `:5090`.
 
 ## Development setup on another machine
 
@@ -147,15 +140,13 @@ uv run --locked python manage.py runserver 127.0.0.1:8001
 ```bash
 # Terminal 2
 cd frontend
-BACKEND_URL=http://127.0.0.1:8001 npm run dev -- --host 127.0.0.1
+BACKEND_URL=http://127.0.0.1:8001 npm run dev -- --hostname 127.0.0.1
 ```
 
 Open http://localhost:5090/. For a different backend port, change
 `BACKEND_URL`; restart Next.js after changing it.
 
-Create the first administrator from the setup screen. Import the sample or
-your institution's workbook, review constraints, and run a short test solve
-before using production data.
+Create the first global administrator from the setup screen. Additional accounts can be created with `uv run --locked python manage.py create_account`; omit `--school-id` for a global admin or provide it for a school-scoped administrator. Import the sample or your institution's workbook, review constraints, and run a short test solve before using production data.
 
 ## Tests
 
@@ -171,10 +162,10 @@ Tests never touch `data/open_timetable.db`. API tests use a temporary SQLite dat
 uv sync
 uv run alembic upgrade head                        # create / update the database
 cd frontend && npm install && npm run build && cd ..
-uv run --locked python manage.py runserver        # from the repository root
+uv run --locked python manage.py runserver 127.0.0.1:8001
 ```
 
-Open http://127.0.0.1:8000/ and follow the checklist on the Overview page:
+Open http://localhost:5090/ and follow the checklist on the Overview page:
 
 1. **Import data.** Download the blank Excel template (or the filled-in example), fill in one sheet per kind of record and upload it. The whole workbook is validated before anything is written. Every problem is listed with its sheet, row and column, and nothing changes until the file is clean. A successful import replaces all scheduling data.
 2. **Review constraints.** Edit the calendar, solver limits and every hard, flexible and soft constraint on the Constraints page. Changes are saved to `config/timetable.toml` and validated (unknown keys, bad periods and negative weights are rejected with a message on the field).
@@ -185,7 +176,7 @@ Every record can be edited afterwards on the Edit data pages. "Current data" on 
 
 ### Production server
 
-Build the React frontend, configure the allowed host, and start Gunicorn:
+Build Next.js, start Django/Gunicorn on `:8001`, and start Next.js on `:5090`:
 
 ```bash
 git clone <repository-url>
@@ -194,12 +185,12 @@ cp .env.example .env
 uv sync --locked
 uv run --locked alembic upgrade head
 export DJANGO_ALLOWED_HOSTS="10.14.14.27,localhost,127.0.0.1"
-export PORT=5090
-cd frontend && npm run build && cd ..
+cd frontend && npm run build && npm run preview
+# In a second terminal from the repository root:
 ./scripts/start_production.sh
 ```
 
-The showcase site is then available at `http://10.14.14.27:5090/`.
+The showcase site is then available at `http://10.14.14.27:5090/`; Next proxies `/api` to Django on `:8001`.
 
 For PostgreSQL, set `DATABASE_URL` before running the script, for example
 `postgresql://user:password@127.0.0.1:5432/timetable`. Keep the database and
@@ -239,7 +230,7 @@ The Run history page lists all runs and can filter to failures. Runs interrupted
 
 ## Web UI
 
-The frontend is a Next.js + React + TypeScript app in `frontend/`. It uses the existing React Router page components during the incremental Next.js migration and TanStack Query for data fetching and polling. Next.js proxies API requests to Django.
+The frontend is a Next.js + React + TypeScript app in `frontend/`. Next.js owns port 5090 and proxies API requests to Django on port 8001. Timetable runs start an isolated worker automatically; no separate solver process is needed.
 
 ```bash
 cd frontend
@@ -269,9 +260,9 @@ Pages:
 - **Timetable**: days x periods grid per group (including parent and batch sessions), faculty member or room, with lunch and blocked slots marked. The grid is print-friendly.
 - **Constraints**: edit `config/timetable.toml` (calendar, solver, optional hard, flexible and soft constraints). The form is generated from the config's JSON schema, and you can save, discard or reset to defaults.
 
-Solving runs in a background thread through `POST /api/v1/timetable/runs`, and the UI polls `GET /api/v1/timetable/runs/{id}`. Only one run can be active at a time. Runs are stored in the database, and their export files go to `output/runs/<id>/`.
+Solving runs in an isolated worker process through `POST /api/v1/timetable/runs`, and the UI polls `GET /api/v1/timetable/runs/{id}`. Live elapsed time is updated every second. Only one run can be active at a time. Runs are stored in the database, and their export files go to `output/runs/<id>/`.
 
-If a page stays on "Loading" or shows "returned text/html instead of JSON" in dev mode, make sure Django is running on :8001 and restart `npm run dev`. Set `BACKEND_URL` if Django uses another port.
+If a page stays on "Loading" or shows "returned text/html instead of JSON" in dev mode, make sure Django is running on :8001 and restart `npm run dev`. `npm run build` only creates the bundle; use `npm run dev` for hot reload or `npm run preview` after a production build. Set `BACKEND_URL` if Django uses another port.
 
 ## Generate a timetable
 
