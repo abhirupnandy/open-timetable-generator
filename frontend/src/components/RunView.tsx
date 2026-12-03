@@ -16,7 +16,9 @@ function numeric(value: number | null | undefined, digits = 2): string {
 }
 
 function fileLabel(file: string | { name: string; label: string }) {
-  if (typeof file !== "string") return file;
+  if (typeof file !== "string") {
+    return { name: file.name, label: file.label || file.name.replace(/_/g, " ") };
+  }
   const labels: Record<string, string> = {
     "timetable_master.csv": "Download CSV",
     "timetable_master.xlsx": "Download Excel",
@@ -25,6 +27,10 @@ function fileLabel(file: string | { name: string; label: string }) {
     "timetable_by_room.xlsx": "Excel by room",
   };
   return { name: file, label: labels[file] ?? file.replace(/_/g, " ") };
+}
+
+function objectiveLabel(value: number | null | undefined): string {
+  return value == null ? "Not applicable (satisfaction run)" : numeric(value);
 }
 
 /** Live view of one run: progress while running, then results or failure details. */
@@ -173,7 +179,7 @@ export function RunResultView({ run }: { run: RunDetail }) {
           </div>
         </div>
         <p className="muted">
-          {formatDateTime(run.started_at)} · total penalty {numeric(report.total_weighted_penalty)} · objective {numeric(report.objective_value)} · best bound {numeric(report.best_bound)} · solve {numeric(report.wall_time_seconds)}s · build {numeric(report.build_time_seconds)}s · {report.model_stats.candidates ?? 0} candidates, {report.model_stats.variables ?? 0} variables
+          {formatDateTime(run.started_at)} · total penalty {numeric(report.total_weighted_penalty)} · objective {objectiveLabel(report.objective_value)} · best bound {objectiveLabel(report.best_bound)} · solve {numeric(report.wall_time_seconds)}s · build {numeric(report.build_time_seconds)}s · {report.model_stats.candidates ?? 0} candidates, {report.model_stats.variables ?? 0} variables
         </p>
         <div className="tiles">
           {Object.entries(report.metrics).map(([key, value]) => (
@@ -187,7 +193,10 @@ export function RunResultView({ run }: { run: RunDetail }) {
           <Link className="button primary" to={`/timetable?run=${run.id}`}>
             View timetable
           </Link>
-          {run.files.map((rawFile) => { const file = fileLabel(rawFile); return <a key={file.name} className="button" href={api.fileUrl(run.id, file.name)} download>{file.label}</a>; })}
+          {run.files
+            .map(fileLabel)
+            .filter((file) => /\.(csv|xlsx)$/i.test(file.name))
+            .map((file) => <a key={file.name} className="button" href={api.fileUrl(run.id, file.name)} download>{file.label}</a>)}
         </div>
         {result.diagnostics.length > 0 && (
           <ul className="muted">
