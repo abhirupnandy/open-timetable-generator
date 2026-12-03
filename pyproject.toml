@@ -8,7 +8,6 @@ dependencies = [
     "alembic>=1.16,<2.0",
     "django>=5.2,<6.0",
     "email-validator>=2.0,<3.0",
-    "fastapi>=0.116,<1.0",
     "gunicorn>=23.0,<24.0",
     "openpyxl>=3.1,<4.0",
     "ortools>=9.15.6755",
@@ -17,13 +16,11 @@ dependencies = [
     "pydantic-settings>=2.0,<3.0",
     "reportlab>=4.2,<5",
     "sqlalchemy>=2.0,<3.0",
-    "uvicorn[standard]>=0.35,<1.0",
 ]
 
 [dependency-groups]
 dev = [
     "aiosqlite>=0.21,<1.0",
-    "httpx>=0.28,<1.0",
     "pytest>=8.0,<9.0",
     "pytest-asyncio>=1.0,<2.0",
     "ruff>=0.12,<1.0",
@@ -41,6 +38,3 @@ testpaths = ["tests"]
 asyncio_mode = "auto"
 
 [tool.ruff.lint.flake8-bugbear]
-extend-immutable-calls = [
-    "fastapi.Depends",
-]

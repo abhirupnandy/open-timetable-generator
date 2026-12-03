@@ -1,11 +1,11 @@
 # Open Timetable Generator
 
-Institutional timetable-generation backend: FastAPI/SQLAlchemy API and database, plus a CP-SAT timetable solver with configurable hard and soft constraints, an independent validator, a score report and CSV/Excel exports.
+Institutional timetable-generation application: Django API and database integration, plus a CP-SAT timetable solver with configurable hard and soft constraints, an independent validator, a score report and CSV/Excel exports.
 
 ## Features
 
 - Core domain entities: School, Course, Faculty, Room, Subject, AcademicGroup and TeachingAssignment, plus constraint inputs (unavailability, group blocked slots, session locks).
-- FastAPI CRUD APIs under `/api/v1`, Pydantic v2 schemas, SQLAlchemy 2.x models, Alembic migrations, SQLite for development.
+- Django compatibility APIs under `/api/v1`, Django ORM mappings, Alembic migrations, SQLite for development.
 - CP-SAT solver (`app/optimisation`) built on per-slot occupancy, so model size grows linearly with the number of candidates.
 - Every optional constraint is configured in `config/timetable.toml` (off / soft / hard, weights, parameters).
 - Pre-solve diagnostics that explain infeasibility (empty domains, over-cap faculty, overloaded groups/room types, conflicting locks).
@@ -16,7 +16,7 @@ Institutional timetable-generation backend: FastAPI/SQLAlchemy API and database,
 
 - Python 3.14
 - uv
-- FastAPI
+- Django
 - SQLAlchemy 2.x
 - Alembic
 - SQLite
@@ -121,8 +121,8 @@ Then open:
 - Web UI: http://127.0.0.1:8000/
 - Health: http://127.0.0.1:8000/health
 
-The original FastAPI server remains available for rollback and API comparison:
-`uv run uvicorn app.main:app --reload`.
+The Django server is the only application server:
+`uv run python manage.py runserver 127.0.0.1:8001`.
 
 ## Development setup on another machine
 
@@ -251,7 +251,7 @@ cd ..                  # back to the repository root
 uv run --locked python manage.py runserver
 ```
 
-Start uvicorn from the repository root. From `frontend/` Python can't import the project's `app` package (`ModuleNotFoundError: No module named 'app'`). Don't fix that error by installing a package named `app`: unrelated PyPI packages (for example `myapplication`) provide a top-level `app` module that shadows this project.
+Start Django from the repository root. From `frontend/`, run only the Vite development server; Django owns the API.
 
 For frontend development with hot reload, run Django on :8001 and the Vite dev server alongside it. Vite proxies `/api` to Django:
 

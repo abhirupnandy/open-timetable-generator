@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import { errorMessage } from "./api";
 
 describe("errorMessage", () => {
-  it("formats FastAPI validation errors", () => {
+  it("formats API validation errors", () => {
     const detail = [
       { loc: ["body", "capacity"], msg: "Input should be greater than 0" },
       { loc: ["body"], msg: "Bad payload" },

@@ -2,7 +2,7 @@
 
 ## Objective
 
-Port the Open Timetable Generator from FastAPI + SQLAlchemy + React to Django + Django templates + HTMX while preserving the existing user experience, workflows, data formats, permissions, solver behavior, exports, and operational expectations.
+Port the Open Timetable Generator to Django while preserving the existing user experience, workflows, data formats, permissions, solver behavior, exports, and operational expectations.
 
 The port should change the internals substantially without forcing users to relearn the product. Existing concepts such as schools, courses, faculty, rooms, subjects, groups, assignments, constraints, timetable runs, exports, and roles must remain recognizable.
 
@@ -199,7 +199,7 @@ Avoid exposing raw model forms where business validation is more complex. Use ex
 
 - [ ] Keep one run record per solve attempt.
 - [ ] Keep the separate worker-process design so solving remains cancellable and safe with multiple web workers.
-- [ ] Replace FastAPI `RunManager` integration with a Django service/manager.
+- [x] Replace the web run manager integration with a Django service/manager.
 - [ ] Use a durable database state machine for queued, running, succeeded, failed, cancelled, and published states.
 - [ ] Store stage, progress log, error summary, error detail, solver status, metrics, result payload, and output filenames.
 - [ ] Preserve stale-run recovery after server restart.
@@ -318,7 +318,7 @@ Use a parallel-run migration rather than a big-bang replacement.
 5. Compare page workflows, API responses, solver results, score reports, and exports.
 6. Enable read-only pilot access for selected coordinators.
 7. Enable data editing and run generation after pilot sign-off.
-8. Keep the old FastAPI/React application available behind a rollback route or deployment slot.
+8. Keep database migrations and solver fixtures available for operational rollback.
 9. Take a final database backup and maintenance window.
 10. Switch the main URL to Django.
 11. Monitor errors, run failures, response times, worker health, and downloads.

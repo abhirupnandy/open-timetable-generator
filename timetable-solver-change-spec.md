@@ -5,7 +5,7 @@ Read this whole document before starting. Phases must be done in order; Phase A 
 
 ## 0. Ground rules
 
-- Keep the existing architecture: `app/domain` and `app/optimisation` must not import FastAPI.
+- Keep the existing architecture: `app/domain` and `app/optimisation` must remain framework-neutral.
 - Schema changes go through Alembic migrations only. Never call `Base.metadata.create_all()` from app code.
 - Every new constraint gets: a config entry, a CP-SAT builder, an independent post-solve calculator (pure Python, no solver variables), and unit tests.
 - Keep the existing test suite (234 tests) green.

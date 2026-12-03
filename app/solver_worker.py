@@ -20,8 +20,8 @@ import sys
 import threading
 from pathlib import Path
 
-# Registered at import time, before the heavier imports in main() (FastAPI,
-# SQLAlchemy, ortools) run, so a cancel sent while those are still loading
+# Registered at import time, before the heavier imports in main() (Django,
+# database adapters, ortools) run, so a cancel sent while those are still loading
 # sets the event instead of killing this process via the default SIGTERM
 # action (which would leave the run's database row stuck as "running" with
 # no process left to finish it).
@@ -35,12 +35,12 @@ def main() -> None:
     from app.core.config import settings
     from app.core.logging import configure_logging
     from app.core.timetable_config import TimetableConfig
-    from app.worker_runtime import execute_run
+    from app.django_worker import execute_run
 
     configure_logging(settings.output_dir, settings.log_level)
 
     config = TimetableConfig.model_validate_json(Path(config_path).read_text())
-    execute_run(run_id, config, cancel_event)
+    execute_run(run_id, config, cancel_event, settings.output_dir)
 
 
 if __name__ == "__main__":

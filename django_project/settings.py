@@ -1,4 +1,4 @@
-"""Django settings for the parallel FastAPI-to-Django migration."""
+"""Django settings for the timetable application."""
 
 from __future__ import annotations
 

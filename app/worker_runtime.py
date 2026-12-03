@@ -13,16 +13,9 @@ def execute_run(
     config: TimetableConfig,
     cancel_event: threading.Event,
 ) -> None:
-    """Execute a run without exposing web routing to the process entrypoint.
+    """Compatibility wrapper for the Django-native worker implementation."""
 
-    The execution implementation is still being extracted incrementally;
-    keeping this seam stable lets Django and rollback workers share the same
-    runtime.
-    """
+    from django.conf import settings
+    from app.django_worker import execute_run as django_execute_run
 
-    from app.api.v1.timetable import RunManager
-    from app.core.config import settings
-    from app.db.session import get_session_factory
-
-    manager = RunManager(get_session_factory(), Path(settings.output_dir), recover=False)
-    manager._execute(run_id, config, cancel_event=cancel_event)
+    django_execute_run(run_id, config, cancel_event, settings.OUTPUT_DIR)
