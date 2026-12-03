@@ -61,6 +61,14 @@ def _payload(result, timetable_input, config, metadata) -> dict:
 
 def execute_run(run_id: str, config, cancel_event: threading.Event, output_dir: str | Path) -> None:
     started = time.perf_counter()
+    heartbeat_stop = threading.Event()
+
+    def heartbeat() -> None:
+        while not heartbeat_stop.wait(1.0):
+            _update(run_id, elapsed_seconds=time.perf_counter() - started)
+
+    heartbeat_thread = threading.Thread(target=heartbeat, daemon=True)
+    heartbeat_thread.start()
     try:
         _update(run_id, stage="loading")
         _log(run_id, "Loading scheduling data from the database")
@@ -93,3 +101,6 @@ def execute_run(run_id: str, config, cancel_event: threading.Event, output_dir: 
     except Exception as exc:
         _update(run_id, status="failed", stage="failed", error_summary="Unexpected solver worker error", error_detail=f"{type(exc).__name__}: {exc}", finished_at=datetime.now(UTC), elapsed_seconds=time.perf_counter() - started)
         _log(run_id, f"FAILED: {type(exc).__name__}: {exc}")
+    finally:
+        heartbeat_stop.set()
+        _update(run_id, elapsed_seconds=time.perf_counter() - started)
