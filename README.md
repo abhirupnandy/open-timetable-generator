@@ -26,7 +26,7 @@ Institutional timetable-generation application: Django API and database integrat
 - pytest-asyncio
 - httpx
 - Ruff
-- Node.js 20+ (frontend): React 19, TypeScript, Vite, TanStack Query, React Router, Vitest
+- Node.js 20+ (frontend): Next.js, React 19, TypeScript, TanStack Query, React Router, Vitest
 
 ## Project structure
 
@@ -43,9 +43,8 @@ open-timetable-generator/
 │   ├── export/            # CSV / Excel exporters
 │   ├── optimisation/      # CP-SAT model, constraints, penalty calculators, score report
 │   ├── schemas/
-│   ├── frontend.py        # serves frontend/dist with SPA fallback
 │   └── run_timetable.py   # command-line timetable generation
-├── frontend/              # React + TypeScript web UI (Vite)
+├── frontend/              # Next.js + React + TypeScript web UI
 │   └── src/{pages,components,lib}
 ├── config/
 │   └── timetable.toml     # calendar, solver and constraint configuration
@@ -121,8 +120,7 @@ Then open:
 - Web UI: http://127.0.0.1:8000/
 - Health: http://127.0.0.1:8000/health
 
-The Django server is the only application server:
-`uv run python manage.py runserver 127.0.0.1:8001`.
+Run Django on `:8001` for the API and Next.js on `:5090` for the web application.
 
 ## Development setup on another machine
 
@@ -138,7 +136,7 @@ cd frontend && npm ci && cd ..
 uv run --locked python manage.py verify_schema
 ```
 
-Start Django and Vite in separate terminals:
+Start Django and Next.js in separate terminals:
 
 ```bash
 # Terminal 1
@@ -153,7 +151,7 @@ BACKEND_URL=http://127.0.0.1:8001 npm run dev -- --host 127.0.0.1
 ```
 
 Open http://localhost:5090/. For a different backend port, change
-`BACKEND_URL`; restart Vite after changing it.
+`BACKEND_URL`; restart Next.js after changing it.
 
 Create the first administrator from the setup screen. Import the sample or
 your institution's workbook, review constraints, and run a short test solve
@@ -241,25 +239,25 @@ The Run history page lists all runs and can filter to failures. Runs interrupted
 
 ## Web UI
 
-The frontend is a React + TypeScript app in `frontend/`, built with Vite. It uses React Router for pages and TanStack Query for data fetching and polling. Django serves the production build, so one server hosts both the API and the UI.
+The frontend is a Next.js + React + TypeScript app in `frontend/`. It uses the existing React Router page components during the incremental Next.js migration and TanStack Query for data fetching and polling. Next.js proxies API requests to Django.
 
 ```bash
 cd frontend
 npm install
-npm run build          # writes frontend/dist, served by Django at /
+npm run build          # creates the Next.js production bundle
 cd ..                  # back to the repository root
 uv run --locked python manage.py runserver
 ```
 
-Start Django from the repository root. From `frontend/`, run only the Vite development server; Django owns the API.
+Start Django from the repository root. From `frontend/`, run the Next.js development server; Django owns the API.
 
-For frontend development with hot reload, run Django on :8001 and the Vite dev server alongside it. Vite proxies `/api` to Django:
+For frontend development with hot reload, run Django on :8001 and the Next.js development server on :5090. Next.js proxies `/api` to Django:
 
 ```bash
 cd frontend && npm run dev      # http://localhost:5090
 ```
 
-Other scripts: `npm test` (Vitest + Testing Library) and `npm run typecheck`. If `frontend/dist` doesn't exist, `/` shows how to build it. Client-side routes such as `/timetable` fall back to `index.html`.
+Other scripts: `npm test` (Vitest + Testing Library) and `npm run typecheck`. Client-side routes such as `/timetable` are handled by the Next.js catch-all route.
 
 Pages:
 
@@ -273,7 +271,7 @@ Pages:
 
 Solving runs in a background thread through `POST /api/v1/timetable/runs`, and the UI polls `GET /api/v1/timetable/runs/{id}`. Only one run can be active at a time. Runs are stored in the database, and their export files go to `output/runs/<id>/`.
 
-If a page stays on "Loading" or shows "returned text/html instead of JSON" in dev mode, the Vite dev server isn't proxying `/api`. Make sure Django is running on :8001 and restart `npm run dev`. Set `BACKEND_URL` if Django uses another port.
+If a page stays on "Loading" or shows "returned text/html instead of JSON" in dev mode, make sure Django is running on :8001 and restart `npm run dev`. Set `BACKEND_URL` if Django uses another port.
 
 ## Generate a timetable
 
