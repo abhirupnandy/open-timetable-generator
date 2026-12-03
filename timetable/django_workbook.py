@@ -151,7 +151,7 @@ def import_workbook_django(data: bytes) -> ImportResult:
                 assignment = (
                     assignments.get(key)
                     if row["faculty_employee_id"]
-                    else by_subject_group[key][0]
+                    else by_subject_group[(row["subject_code"], row["group_code"])][0]
                 )
                 SessionLock.objects.create(
                     teaching_assignment=assignment, session_number=row["session_number"],
@@ -160,10 +160,10 @@ def import_workbook_django(data: bytes) -> ImportResult:
                     created_at=now, updated_at=now,
                 )
         return ImportResult(ok=True, counts={name: len(rows) for name, rows in parsed.items()})
-    except IntegrityError as exc:
+    except (IntegrityError, KeyError, IndexError) as exc:
         return ImportResult(
             ok=False,
-            issues=[ImportIssue("(database)", None, None, f"constraint violated: {exc}")],
+            issues=[ImportIssue("(database)", None, None, f"import relationship failed: {exc}")],
         )
 
 
