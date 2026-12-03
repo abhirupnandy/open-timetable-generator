@@ -1,5 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
-import { Link } from "react-router-dom";
+import { Link } from "../lib/navigation";
 
 import { Badge } from "../components/Badge";
 import { Page } from "../components/Layout";

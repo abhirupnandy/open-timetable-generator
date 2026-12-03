@@ -1,13 +1,14 @@
 "use client";
 
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { usePathname } from "next/navigation";
 import { StrictMode, useState } from "react";
-import { BrowserRouter } from "react-router-dom";
 
 import { App } from "../src/App";
 import { ToastProvider } from "../src/components/Toasts";
 
 export default function LegacyShell() {
+  const pathname = usePathname();
   const [queryClient] = useState(
     () => new QueryClient({ defaultOptions: { queries: { refetchOnWindowFocus: false, retry: 1 } } }),
   );
@@ -16,9 +17,7 @@ export default function LegacyShell() {
     <StrictMode>
       <QueryClientProvider client={queryClient}>
         <ToastProvider>
-          <BrowserRouter>
-            <App />
-          </BrowserRouter>
+            <App pathname={pathname} />
         </ToastProvider>
       </QueryClientProvider>
     </StrictMode>

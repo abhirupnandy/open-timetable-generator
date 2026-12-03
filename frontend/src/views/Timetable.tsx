@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useMemo, useState } from "react";
-import { Link, useSearchParams } from "react-router-dom";
+import { Link, useSearchParams } from "../lib/navigation";
 
 import { SessionEditModal } from "../components/SessionEditModal";
 import { Page } from "../components/Layout";

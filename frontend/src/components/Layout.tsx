@@ -1,5 +1,5 @@
 import { createContext, useContext, useEffect, useState, type ReactNode } from "react";
-import { NavLink, Outlet, useLocation } from "react-router-dom";
+import { NavLink } from "../lib/navigation";
 
 import { api } from "../lib/api";
 import { ROLE_LABELS, useAuth } from "../lib/auth";
@@ -102,12 +102,9 @@ function UserBox() {
   );
 }
 
-export function Layout() {
+export function Layout({ children }: { children: ReactNode }) {
   const [open, setOpen] = useState(false);
-  const location = useLocation();
   const { isStaff, isAdmin } = useAuth();
-
-  useEffect(() => setOpen(false), [location.pathname]);
 
   return (
     <MenuContext.Provider value={() => setOpen((value) => !value)}>
@@ -152,7 +149,7 @@ export function Layout() {
           </div>
         </aside>
         <div className="main">
-          <Outlet />
+          {children}
         </div>
       </div>
     </MenuContext.Provider>

@@ -1,5 +1,3 @@
-import { Navigate, Route, Routes } from "react-router-dom";
-
 import { Layout } from "./components/Layout";
 import { ErrorBox, Loading } from "./components/States";
 import { AuthProvider, isStaffRole, useSession } from "./lib/auth";
@@ -13,7 +11,7 @@ import { Runs } from "./views/Runs";
 import { Timetable } from "./views/Timetable";
 import { Users } from "./views/Users";
 
-export function App() {
+export function App({ pathname }: { pathname?: string }) {
   const session = useSession();
 
   if (session.error) {
@@ -34,32 +32,24 @@ export function App() {
 
   const user = session.data;
   const staff = isStaffRole(user.role);
+  const currentPath = pathname ?? (typeof window === "undefined" ? "/" : window.location.pathname);
+  const screen = currentPath.split("/").filter(Boolean);
+  let content = staff ? <Overview /> : <Timetable />;
+  if (staff) {
+    if (screen[0] === "import") content = <ImportData />;
+    else if (screen[0] === "generate") content = <Generate />;
+    else if (screen[0] === "runs") content = <Runs />;
+    else if (screen[0] === "timetable") content = <Timetable />;
+    else if (screen[0] === "constraints") content = <Constraints />;
+    else if (screen[0] === "users" && user.role === "ADMIN") content = <Users />;
+    else if (screen[0] === "data" && screen[1]) content = <ResourcePage />;
+  } else if (screen[0] === "timetable") {
+    content = <Timetable />;
+  }
 
   return (
     <AuthProvider user={user}>
-      <Routes>
-        <Route element={<Layout />}>
-          {staff ? (
-            <>
-              <Route index element={<Overview />} />
-              <Route path="import" element={<ImportData />} />
-              <Route path="generate" element={<Generate />} />
-              <Route path="runs" element={<Runs />} />
-              <Route path="runs/:runId" element={<Runs />} />
-              <Route path="timetable" element={<Timetable />} />
-              <Route path="constraints" element={<Constraints />} />
-              <Route path="data/:resource" element={<ResourcePage />} />
-              {user.role === "ADMIN" && <Route path="users" element={<Users />} />}
-              <Route path="*" element={<Navigate to="/" replace />} />
-            </>
-          ) : (
-            <>
-              <Route path="timetable" element={<Timetable />} />
-              <Route path="*" element={<Navigate to="/timetable" replace />} />
-            </>
-          )}
-        </Route>
-      </Routes>
+      <Layout>{content}</Layout>
     </AuthProvider>
   );
 }

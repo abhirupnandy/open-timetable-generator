@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect } from "react";
-import { Link } from "react-router-dom";
+import { Link } from "../lib/navigation";
 
 import { ApiError, api } from "../lib/api";
 import { formatDateTime, humanize } from "../lib/format";

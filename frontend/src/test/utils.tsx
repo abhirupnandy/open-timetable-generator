@@ -38,6 +38,7 @@ export function mockApi(overrides: Routes) {
 }
 
 export function renderApp(path: string) {
+  window.history.replaceState({}, "", path);
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   return render(
     <QueryClientProvider client={client}>

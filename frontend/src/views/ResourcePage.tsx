@@ -1,6 +1,6 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useMemo, useState } from "react";
-import { Navigate, useParams } from "react-router-dom";
+import { useParams } from "../lib/navigation";
 
 import { Dialog } from "../components/Dialog";
 import { Page } from "../components/Layout";
@@ -44,7 +44,7 @@ export function cellText(resource: Resource, refs: RefData, row: Row, column: st
 
 export function ResourcePage() {
   const { resource: key } = useParams();
-  if (!key || !(key in RESOURCES)) return <Navigate to="/" replace />;
+  if (!key || !(key in RESOURCES)) return null;
   return <ResourceTable key={key} resource={RESOURCES[key as ResourceKey]} />;
 }
 
