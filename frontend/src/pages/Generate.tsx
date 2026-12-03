@@ -11,6 +11,8 @@ import { api } from "../lib/api";
 import { useConfig, useStoredState } from "../lib/hooks";
 import type { RunSummary, TimetableConfig } from "../lib/types";
 
+const MAX_SOLVER_TIME_SECONDS = 7 * 24 * 60 * 60;
+
 export function Generate() {
   const config = useConfig();
   const queryClient = useQueryClient();
@@ -76,7 +78,7 @@ export function Generate() {
             <input
               type="number"
               min={1}
-              max={3600}
+              max={MAX_SOLVER_TIME_SECONDS}
               required
               value={limit}
               onChange={(event) => {
@@ -91,6 +93,7 @@ export function Generate() {
           <span className="muted">
             {settings.solver.workers} workers · <Link to="/constraints">constraints</Link>
             {assignments ? ` · ${assignments} assignments` : ""}
+            {" · up to 1 week"}
           </span>
         </form>
         <details style={{ marginTop: 14 }}>

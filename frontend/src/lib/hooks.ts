@@ -4,18 +4,18 @@ import { useCallback, useState } from "react";
 import { api } from "./api";
 import { RESOURCES, type RefData, type ResourceKey } from "./resources";
 
-export const resourceQuery = (key: ResourceKey) => ({
-  queryKey: ["resource", key],
-  queryFn: () => api.list(RESOURCES[key].path),
+export const resourceQuery = (key: ResourceKey, schoolId?: number) => ({
+  queryKey: ["resource", key, schoolId ?? "all"],
+  queryFn: () => api.list(RESOURCES[key].path, schoolId),
 });
 
-export function useResource(key: ResourceKey) {
-  return useQuery(resourceQuery(key));
+export function useResource(key: ResourceKey, schoolId?: number) {
+  return useQuery(resourceQuery(key, schoolId));
 }
 
 /** Load several resources (for labels and dropdowns) as one ``RefData`` map. */
-export function useRefs(keys: ResourceKey[]): { refs: RefData; isLoading: boolean; error: Error | null } {
-  const results = useQueries({ queries: keys.map(resourceQuery) });
+export function useRefs(keys: ResourceKey[], schoolId?: number): { refs: RefData; isLoading: boolean; error: Error | null } {
+  const results = useQueries({ queries: keys.map((key) => resourceQuery(key, schoolId)) });
   const refs: RefData = {};
   keys.forEach((key, index) => {
     const data = results[index].data;

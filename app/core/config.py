@@ -19,6 +19,15 @@ class Settings(BaseSettings):
     session_hours: int = 12
     cookie_secure: bool = False  # set TRUE when served over HTTPS
 
+    # Optional SMTP settings used only when an administrator explicitly asks
+    # the system to email generated faculty credentials.
+    smtp_host: str | None = None
+    smtp_port: int = 587
+    smtp_username: str | None = None
+    smtp_password: str | None = None
+    smtp_from_email: str | None = None
+    smtp_use_tls: bool = True
+
     model_config = SettingsConfigDict(env_file=".env", env_file_encoding="utf-8", extra="ignore")
 
 

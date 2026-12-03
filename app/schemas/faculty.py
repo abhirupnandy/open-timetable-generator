@@ -13,6 +13,7 @@ class FacultyCreate(BaseModel):
     designation: FacultyDesignation
     time_preference: FacultyTimePreference = FacultyTimePreference.ANY
     preferred_day_off: Weekday | None = None
+    allowed_days: list[Weekday] | None = None
     school_id: int = Field(gt=0)
     is_active: bool = True
 
@@ -24,6 +25,7 @@ class FacultyUpdate(BaseModel):
     designation: FacultyDesignation | None = None
     time_preference: FacultyTimePreference | None = None
     preferred_day_off: Weekday | None = None
+    allowed_days: list[Weekday] | None = None
     school_id: int | None = Field(default=None, gt=0)
     is_active: bool | None = None
 
@@ -37,6 +39,7 @@ class FacultyResponse(BaseModel):
     designation: FacultyDesignation
     time_preference: FacultyTimePreference = FacultyTimePreference.ANY
     preferred_day_off: Weekday | None = None
+    allowed_days: list[Weekday] | None = None
     school_id: int
     is_active: bool
     created_at: datetime

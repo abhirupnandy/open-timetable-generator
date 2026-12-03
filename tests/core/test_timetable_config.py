@@ -4,6 +4,7 @@ import pytest
 
 from app.core.timetable_config import (
     DEFAULT_CONFIG_PATH,
+    MAX_SOLVER_TIME_SECONDS,
     ConstraintMode,
     TimetableConfig,
     TimetableConfigError,
@@ -23,6 +24,18 @@ def test_calendar_derives_periods_and_times():
     assert calendar.period_times[1] == (8 * 60 + 20, 9 * 60 + 20)
     assert calendar.lunch_after_period == 4
     assert [(slot.day, slot.period) for slot in calendar.blocked_slots] == [("MONDAY", 6)]
+
+
+def test_solver_time_limit_allows_up_to_one_week():
+    config = parse_timetable_config(
+        {"solver": {"max_time_seconds": MAX_SOLVER_TIME_SECONDS}}
+    )
+    assert config.solver.max_time_seconds == MAX_SOLVER_TIME_SECONDS
+
+    with pytest.raises(TimetableConfigError):
+        parse_timetable_config(
+            {"solver": {"max_time_seconds": MAX_SOLVER_TIME_SECONDS + 1}}
+        )
 
 
 @pytest.mark.parametrize(

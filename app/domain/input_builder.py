@@ -4,6 +4,7 @@ from collections.abc import Iterable
 
 from app.core.timetable_config import CalendarConfig, load_timetable_config
 from app.db.models import TeachingAssignment
+from app.db.models.subject import SubjectType
 from app.domain.resource_availability import ResourceAvailability
 from app.domain.room import SchedulingRoom
 from app.domain.session_expansion import expand_teaching_assignment
@@ -77,14 +78,22 @@ def build_timetable_input(
             teaching_assignment_id=assignment.id,
             subject_id=assignment.subject_id,
             subject_type=(
-                assignment.subject.subject_type if assignment.subject is not None else None
+                SubjectType(
+                    getattr(
+                        assignment.subject.subject_type,
+                        "value",
+                        assignment.subject.subject_type,
+                    )
+                )
+                if assignment.subject is not None
+                else None
             ),
             course_id=assignment.course_id,
             academic_group_id=assignment.academic_group_id,
             faculty_id=assignment.faculty_id,
             sessions_per_week=assignment.sessions_per_week,
             duration_periods=assignment.duration_periods,
-            mode=assignment.mode.value,
+            mode=getattr(assignment.mode, "value", assignment.mode),
             required_room_type=assignment.required_room_type,
             allow_across_lunch=bool(getattr(assignment, "allow_across_lunch", False)),
         )

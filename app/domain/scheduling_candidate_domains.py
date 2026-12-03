@@ -61,11 +61,28 @@ def build_scheduling_candidate_domains(
 
     rooms = timetable_input.rooms or ()
     room_availability = timetable_input.room_availability or {}
+    designations = timetable_input.faculty_designations or {}
+    role_restrictions = config.hard.role_restrictions
 
     domains: dict[str, tuple[SchedulingCandidate, ...]] = {}
     problems: list[tuple[str, str]] = []
 
     for session in problem.sessions:
+        if role_restrictions.enabled:
+            designation = designations.get(session.faculty_id)
+            allowed_types = (
+                role_restrictions.allowed_types(designation) if designation else None
+            )
+            if allowed_types is not None and session.subject_type.value not in allowed_types:
+                problems.append(
+                    (
+                        session.id,
+                        f"{designation} faculty may not teach {session.subject_type.value}; "
+                        f"allowed types: {', '.join(sorted(allowed_types))}",
+                    )
+                )
+                continue
+
         placements = candidate_placements(
             session,
             timetable_input,

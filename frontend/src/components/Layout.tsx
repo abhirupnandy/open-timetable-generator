@@ -24,16 +24,20 @@ function UserBox() {
   const [changing, setChanging] = useState(false);
   const [current, setCurrent] = useState("");
   const [next, setNext] = useState("");
+  const [confirm, setConfirm] = useState("");
   const [error, setError] = useState("");
 
   const close = () => {
     setChanging(false);
     setCurrent("");
     setNext("");
+    setConfirm("");
     setError("");
   };
 
   const submit = async () => {
+    if (next.length < 8) return setError("The new password must be at least 8 characters.");
+    if (next !== confirm) return setError("The new passwords do not match.");
     try {
       await api.changePassword(current, next);
       toast("Password changed");
@@ -48,14 +52,15 @@ function UserBox() {
 
   return (
     <div className="user-box">
-      <div className="user-name">{name}</div>
+      <div className="user-identity"><div className="user-avatar">{name.slice(0, 1).toUpperCase()}</div><div><div className="user-name">{name}</div>
       <div className="muted small">{role}</div>
+      </div></div>
       <div className="user-actions">
-        <button className="link-button" onClick={() => setChanging(true)}>
+        <button className="button sidebar-action" onClick={() => setChanging(true)}>
           Change password
         </button>
-        <button className="link-button" onClick={() => void signOut()}>
-          Sign out
+        <button className="button sidebar-action signout" onClick={() => void signOut()}>
+          Log out
         </button>
       </div>
       <Dialog
@@ -82,6 +87,10 @@ function UserBox() {
         <label className="field">
           <span>New password (min 8 characters)</span>
           <input type="password" autoComplete="new-password" minLength={8} value={next} onChange={(e) => setNext(e.target.value)} required />
+        </label>
+        <label className="field">
+          <span>Confirm new password</span>
+          <input type="password" autoComplete="new-password" value={confirm} onChange={(e) => setConfirm(e.target.value)} required />
         </label>
         {error && (
           <p className="field-error" role="alert">

@@ -110,19 +110,54 @@ uv run alembic upgrade head
 
 The application does not call `Base.metadata.create_all()`; schema creation is migration-controlled.
 
-## Run the API
+## Run the Django application
 
 ```bash
-uv run uvicorn app.main:app --reload
+uv run --locked python manage.py runserver
 ```
 
 Then open:
 
 - Web UI: http://127.0.0.1:8000/
-- Swagger UI: http://127.0.0.1:8000/docs
-- ReDoc: http://127.0.0.1:8000/redoc
-- OpenAPI JSON: http://127.0.0.1:8000/openapi.json
 - Health: http://127.0.0.1:8000/health
+
+The original FastAPI server remains available for rollback and API comparison:
+`uv run uvicorn app.main:app --reload`.
+
+## Development setup on another machine
+
+Requirements: Python 3.14, `uv`, Node.js 22+, and npm.
+
+```bash
+git clone <repository-url>
+cd open-timetable-generator
+cp .env.example .env
+uv sync --locked
+uv run --locked alembic upgrade head
+cd frontend && npm ci && cd ..
+uv run --locked python manage.py verify_schema
+```
+
+Start Django and Vite in separate terminals:
+
+```bash
+# Terminal 1
+set -a; source .env; set +a
+uv run --locked python manage.py runserver 127.0.0.1:8001
+```
+
+```bash
+# Terminal 2
+cd frontend
+BACKEND_URL=http://127.0.0.1:8001 npm run dev -- --host 127.0.0.1
+```
+
+Open http://localhost:5090/. For a different backend port, change
+`BACKEND_URL`; restart Vite after changing it.
+
+Create the first administrator from the setup screen. Import the sample or
+your institution's workbook, review constraints, and run a short test solve
+before using production data.
 
 ## Tests
 
@@ -138,7 +173,7 @@ Tests never touch `data/open_timetable.db`. API tests use a temporary SQLite dat
 uv sync
 uv run alembic upgrade head                        # create / update the database
 cd frontend && npm install && npm run build && cd ..
-uv run uvicorn app.main:app --reload               # from the repository root
+uv run --locked python manage.py runserver        # from the repository root
 ```
 
 Open http://127.0.0.1:8000/ and follow the checklist on the Overview page:
@@ -149,6 +184,36 @@ Open http://127.0.0.1:8000/ and follow the checklist on the Overview page:
 4. **View.** Browse the grids, print them, and download the CSV/Excel exports and the score report.
 
 Every record can be edited afterwards on the Edit data pages. "Current data" on the Import page exports the database in the template format, so you can edit it in Excel and re-import it.
+
+### Production server
+
+Build the React frontend, configure the allowed host, and start Gunicorn:
+
+```bash
+git clone <repository-url>
+cd open-timetable-generator
+cp .env.example .env
+uv sync --locked
+uv run --locked alembic upgrade head
+export DJANGO_ALLOWED_HOSTS="10.14.14.27,localhost,127.0.0.1"
+export PORT=5090
+cd frontend && npm run build && cd ..
+./scripts/start_production.sh
+```
+
+The showcase site is then available at `http://10.14.14.27:5090/`.
+
+For PostgreSQL, set `DATABASE_URL` before running the script, for example
+`postgresql://user:password@127.0.0.1:5432/timetable`. Keep the database and
+`output/` directory backed up. Open the firewall only for the required port:
+
+```bash
+sudo ufw allow 5090/tcp
+```
+
+For a real public deployment, put Gunicorn behind Nginx or another TLS reverse
+proxy, set `COOKIE_SECURE=true`, configure `CSRF_TRUSTED_ORIGINS` with the HTTPS
+origin, and set a nonzero `SECURE_HSTS_SECONDS` only after HTTPS is confirmed.
 
 ### Data workbook
 
@@ -176,22 +241,22 @@ The Run history page lists all runs and can filter to failures. Runs interrupted
 
 ## Web UI
 
-The frontend is a React + TypeScript app in `frontend/`, built with Vite. It uses React Router for pages and TanStack Query for data fetching and polling. FastAPI serves the production build, so one server hosts both the API and the UI.
+The frontend is a React + TypeScript app in `frontend/`, built with Vite. It uses React Router for pages and TanStack Query for data fetching and polling. Django serves the production build, so one server hosts both the API and the UI.
 
 ```bash
 cd frontend
 npm install
-npm run build          # writes frontend/dist, served by FastAPI at /
+npm run build          # writes frontend/dist, served by Django at /
 cd ..                  # back to the repository root
-uv run uvicorn app.main:app --reload
+uv run --locked python manage.py runserver
 ```
 
 Start uvicorn from the repository root. From `frontend/` Python can't import the project's `app` package (`ModuleNotFoundError: No module named 'app'`). Don't fix that error by installing a package named `app`: unrelated PyPI packages (for example `myapplication`) provide a top-level `app` module that shadows this project.
 
-For frontend development with hot reload, run FastAPI on :8000 and the Vite dev server alongside it. Vite proxies `/api` to FastAPI:
+For frontend development with hot reload, run Django on :8001 and the Vite dev server alongside it. Vite proxies `/api` to Django:
 
 ```bash
-cd frontend && npm run dev      # http://localhost:5173
+cd frontend && npm run dev      # http://localhost:5090
 ```
 
 Other scripts: `npm test` (Vitest + Testing Library) and `npm run typecheck`. If `frontend/dist` doesn't exist, `/` shows how to build it. Client-side routes such as `/timetable` fall back to `index.html`.
@@ -208,7 +273,7 @@ Pages:
 
 Solving runs in a background thread through `POST /api/v1/timetable/runs`, and the UI polls `GET /api/v1/timetable/runs/{id}`. Only one run can be active at a time. Runs are stored in the database, and their export files go to `output/runs/<id>/`.
 
-If a page stays on "Loading" or shows "returned text/html instead of JSON" in dev mode, the Vite dev server isn't proxying `/api`. Make sure FastAPI is running on :8000 and restart `npm run dev`.
+If a page stays on "Loading" or shows "returned text/html instead of JSON" in dev mode, the Vite dev server isn't proxying `/api`. Make sure Django is running on :8001 and restart `npm run dev`. Set `BACKEND_URL` if Django uses another port.
 
 ## Generate a timetable
 

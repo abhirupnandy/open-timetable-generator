@@ -16,21 +16,23 @@ import type { Row } from "../lib/types";
 import { Dialog } from "./Dialog";
 import { useToast } from "./Toasts";
 
-type Raw = Record<string, string | boolean>;
+type Raw = Record<string, string | boolean | string[]>;
 
 function initialRaw(resource: Resource, row: Row | null): Raw {
   const raw: Raw = {};
   for (const field of resource.fields) {
     const value = row ? row[field.name] : field.default;
     if (field.type === "bool") raw[field.name] = Boolean(value ?? false);
+    else if (field.type === "days") raw[field.name] = Array.isArray(value) ? value.map(String) : [];
     else raw[field.name] = value === null || value === undefined ? "" : String(value);
   }
   return raw;
 }
 
 /** Convert a raw form value to the JSON value the API expects. */
-export function toPayloadValue(field: Field, raw: string | boolean): unknown {
+export function toPayloadValue(field: Field, raw: string | boolean | string[]): unknown {
   if (field.type === "bool") return Boolean(raw);
+  if (field.type === "days") return Array.isArray(raw) && raw.length ? raw : null;
   if (raw === "") return field.type === "text" && field.required ? "" : null;
   if (field.type === "int" || field.type === "ref") return Number(raw);
   if (field.type === "nullbool") return raw === "true";
@@ -66,7 +68,7 @@ export function RecordForm({ resource, row, refs, onClose }: RecordFormProps) {
     onError: (err: Error) => setError(err.message),
   });
 
-  const change = (field: Field, value: string | boolean) => {
+  const change = (field: Field, value: string | boolean | string[]) => {
     setRaw((current) => {
       const next = { ...current, [field.name]: value };
       for (const dependent of resource.fields.filter((item) => item.dependsOn === field.name)) {
@@ -128,11 +130,11 @@ export function RecordForm({ resource, row, refs, onClose }: RecordFormProps) {
 
 interface FieldInputProps {
   field: Field;
-  value: string | boolean;
+  value: string | boolean | string[];
   values: Record<string, unknown>;
   refs: RefData;
   disabled: boolean;
-  onChange: (value: string | boolean) => void;
+  onChange: (value: string | boolean | string[]) => void;
 }
 
 function FieldInput({ field, value, values, refs, disabled, onChange }: FieldInputProps) {
@@ -159,6 +161,33 @@ function FieldInput({ field, value, values, refs, disabled, onChange }: FieldInp
   }
 
   let control;
+
+  if (field.type === "days") {
+    const selected = Array.isArray(value) ? value : [];
+    return (
+      <div className="field">
+        <span>{label}</span>
+        <div className="day-picker">
+          {enumOptions({ ...field, type: "enum", enumName: "day" } as Field).map((day) => (
+            <label className="check day-option" key={day}>
+              <input
+                type="checkbox"
+                checked={selected.includes(day)}
+                disabled={disabled}
+                onChange={(event) =>
+                  onChange(
+                    event.target.checked ? [...selected, day] : selected.filter((item) => item !== day),
+                  )
+                }
+              />
+              <span>{humanize(day)}</span>
+            </label>
+          ))}
+        </div>
+        {hint}
+      </div>
+    );
+  }
 
   if (field.type === "enum" || field.type === "nullbool" || field.type === "ref") {
     let options: [string, string][];

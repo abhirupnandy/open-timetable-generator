@@ -97,6 +97,14 @@ def build_timetable_input_from_db(
         for item in unavailability
         if item.resource_type == ResourceType.FACULTY
     ]
+    for member in faculty:
+        if member.allowed_days:
+            allowed = {Day(day) for day in member.allowed_days}
+            faculty_records.extend(
+                (member.id, day, 1, periods_per_day)
+                for day in days
+                if day not in allowed
+            )
     room_records = [
         (item.resource_id, Day(item.day.value), item.start_period, item.end_period)
         for item in unavailability

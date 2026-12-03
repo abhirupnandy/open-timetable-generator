@@ -63,7 +63,7 @@ export async function request<T>(path: string, init: RequestOptions = {}): Promi
   } catch (error) {
     throw new ApiError(
       `Cannot reach the API server (${error instanceof Error ? error.message : String(error)}). ` +
-        "Is the FastAPI backend running?",
+        "Is the Django backend running?",
       0,
     );
   }
@@ -80,7 +80,7 @@ export async function request<T>(path: string, init: RequestOptions = {}): Promi
     // e.g. the dev server returning index.html because /api is not proxied.
     throw new ApiError(
       `The API returned ${type || "no content type"} instead of JSON for ${path} (HTTP ${response.status}). ` +
-        "Check that the FastAPI backend is running on port 8000 and restart the dev server " +
+        "Check that the Django backend is running on port 8001 (or set BACKEND_URL) and restart the dev server " +
         "(npm run dev) so its /api proxy is active.",
       response.status,
     );
@@ -96,7 +96,8 @@ export async function request<T>(path: string, init: RequestOptions = {}): Promi
 }
 
 export const api = {
-  list: (path: string) => request<Row[]>(path),
+  list: (path: string, schoolId?: number) =>
+    request<Row[]>(`${path}${schoolId ? `${path.includes("?") ? "&" : "?"}school_id=${schoolId}` : ""}`),
   create: (path: string, body: Record<string, unknown>) => request<Row>(path, { method: "POST", body }),
   update: (path: string, id: number, body: Record<string, unknown>) =>
     request<Row>(`${path}/${id}`, { method: "PATCH", body }),
@@ -150,8 +151,11 @@ export const api = {
   updateUser: (id: number, body: Record<string, unknown>) =>
     request<CurrentUser>(`/users/${id}`, { method: "PATCH", body }),
   deleteUser: (id: number) => request<void>(`/users/${id}`, { method: "DELETE" }),
-  createFacultyAccounts: () =>
-    request<{ created: CreatedAccount[] }>("/users/faculty-accounts", { method: "POST" }),
+  createFacultyAccounts: (sendEmail = false) =>
+    request<{ created: CreatedAccount[]; email_requested: boolean; email_results: { username: string; sent?: boolean; error?: string }[] }>(
+      `/users/faculty-accounts${sendEmail ? "?send_email=true" : ""}`,
+      { method: "POST" },
+    ),
 
   dataSummary: () => request<DataSummary>("/data/summary"),
   importData: (file: Blob) => request<ImportResult>("/data/import", { method: "POST", raw: file }),

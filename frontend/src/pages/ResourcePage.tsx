@@ -9,6 +9,7 @@ import { ErrorBox, Loading } from "../components/States";
 import { useToast } from "../components/Toasts";
 import { api } from "../lib/api";
 import { humanize } from "../lib/format";
+import { useAuth } from "../lib/auth";
 import { useRefs, useResource } from "../lib/hooks";
 import {
   ENUMS,
@@ -29,6 +30,10 @@ export function cellText(resource: Resource, refs: RefData, row: Row, column: st
   const value = row[column];
   if (field?.type === "ref") {
     const key = resolveRef(field, row);
+    if (resource.key === "assignments" && column === "subject_id" && key === "subjects") {
+      const subject = refs.subjects?.find((item) => item.id === value);
+      if (subject) return `${String(subject.name ?? "")} (${String(subject.code ?? "")})`;
+    }
     return key ? refLabel(refs, key, value) : "";
   }
   if (typeof value === "boolean") return value ? "Yes" : "No";
@@ -44,8 +49,11 @@ export function ResourcePage() {
 }
 
 function ResourceTable({ resource }: { resource: Resource }) {
-  const rows = useResource(resource.key);
-  const { refs, isLoading: refsLoading, error: refError } = useRefs(refKeysFor(resource));
+  const { user } = useAuth();
+  const [schoolId, setSchoolId] = useState<number | undefined>(user.school_id ?? undefined);
+  const schools = useResource("schools");
+  const rows = useResource(resource.key, schoolId);
+  const { refs, isLoading: refsLoading, error: refError } = useRefs(refKeysFor(resource), schoolId);
   const [query, setQuery] = useState("");
   const [sort, setSort] = useState<{ column: number; desc: boolean } | null>(null);
   const [editing, setEditing] = useState<Row | null | undefined>(undefined);
@@ -105,6 +113,18 @@ function ResourceTable({ resource }: { resource: Resource }) {
       ) : (
         <div className="card">
           <div className="toolbar">
+            {user.school_id == null && resource.key !== "schools" && (
+              <select
+                aria-label="Filter by school"
+                value={schoolId ?? ""}
+                onChange={(event) => setSchoolId(event.target.value ? Number(event.target.value) : undefined)}
+              >
+                <option value="">All schools</option>
+                {(schools.data ?? []).map((school) => (
+                  <option key={school.id} value={String(school.id)}>{String(school.name ?? school.code)}</option>
+                ))}
+              </select>
+            )}
             <input
               type="search"
               placeholder={`Filter ${resource.label.toLowerCase()}…`}

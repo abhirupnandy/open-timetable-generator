@@ -1,0 +1,1 @@
+"""Django authentication compatibility layer."""

@@ -155,7 +155,7 @@ SHEETS: tuple[Sheet, ...] = (
     ),
     Sheet(
         "Assignments",
-        "What is taught to whom, by whom, and how often. The course is taken from the group.",
+        "What is taught to whom, by whom, and how often. Use faculty_employee_id or faculty_name; the course is taken from the group.",
         (
             Column("subject_code", "ref", required=True, ref_sheet="Subjects"),
             Column("group_code", "ref", required=True, ref_sheet="Groups"),

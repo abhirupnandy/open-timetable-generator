@@ -6,7 +6,10 @@ from app.domain.placement import SessionPlacement, placements_overlap
 def _entries_overlap(first: dict, second: dict) -> bool:
     if first["day"] != second["day"]:
         return False
-    return first["start_period"] <= second["end_period"] and second["start_period"] <= first["end_period"]
+    return (
+        first["start_period"] <= second["end_period"]
+        and second["start_period"] <= first["end_period"]
+    )
 
 
 def conflicts_in_entries(entries: list[dict]) -> list[dict]:

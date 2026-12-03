@@ -35,7 +35,7 @@ from sqlalchemy.orm import Session, sessionmaker
 from app.api.v1._common import get_config_store, get_timetable_config
 from app.api.v1.auth import get_current_user, is_staff, require_staff
 from app.core.config import settings
-from app.core.timetable_config import ConfigStore, TimetableConfig
+from app.core.timetable_config import MAX_SOLVER_TIME_SECONDS, ConfigStore, TimetableConfig
 from app.db.models import Faculty, Room, TimetableRun, User
 from app.db.session import get_session_factory
 from app.domain.conflicts import conflicts_in_entries
@@ -107,7 +107,9 @@ EXPORT_FILES = {
 
 
 class RunRequest(BaseModel):
-    max_time_seconds: float | None = Field(default=None, gt=0, le=3600)
+    max_time_seconds: float | None = Field(
+        default=None, gt=0, le=MAX_SOLVER_TIME_SECONDS
+    )
 
 
 class SessionEditRequest(BaseModel):
@@ -474,6 +476,20 @@ class RunManager:
 
     def _update(self, run_id: str, **values) -> None:
         log_line = values.pop("log_line", None)
+        if os.getenv("DJANGO_WORKER") == "1":
+            os.environ.setdefault("DJANGO_SETTINGS_MODULE", "django_project.settings")
+            import django
+
+            django.setup()
+            from timetable.models import TimetableRun as DjangoTimetableRun
+
+            if log_line:
+                django_run = DjangoTimetableRun.objects.filter(id=run_id).first()
+                if django_run is None:
+                    return
+                values["log"] = (django_run.log or "") + f"{_stamp()} {log_line}\n"
+            DjangoTimetableRun.objects.filter(id=run_id).update(**values)
+            return
         with self.session_factory() as db:
             run = db.get(TimetableRun, run_id)
             if run is None:
@@ -562,9 +578,22 @@ class RunManager:
 
         self._stage(run_id, "loading", "Loading scheduling data from the database")
 
-        with self.session_factory() as db:
-            timetable_input = build_timetable_input_from_db(db, config)
-            metadata = load_render_metadata(db)
+        if os.getenv("DJANGO_WORKER") == "1":
+            os.environ.setdefault("DJANGO_SETTINGS_MODULE", "django_project.settings")
+            import django
+
+            django.setup()
+            from timetable.services import (
+                build_timetable_input_from_django,
+                load_render_metadata_from_django,
+            )
+
+            timetable_input = build_timetable_input_from_django(config=config)
+            metadata = load_render_metadata_from_django()
+        else:
+            with self.session_factory() as db:
+                timetable_input = build_timetable_input_from_db(db, config)
+                metadata = load_render_metadata(db)
 
         write_input_snapshot(timetable_input, self.files_dir(run_id) / "input_snapshot.json")
 

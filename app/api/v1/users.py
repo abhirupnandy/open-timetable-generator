@@ -10,6 +10,7 @@ from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from app.api.v1.auth import find_user, require_admin, user_payload
+from app.core.email import email_is_configured, send_faculty_credentials
 from app.core.security import generate_password, hash_password
 from app.db.models import Faculty, User, UserRole
 from app.db.session import get_db
@@ -154,12 +155,21 @@ def delete_user(
 
 
 @router.post("/faculty-accounts", status_code=status.HTTP_201_CREATED)
-def create_faculty_accounts(db: Session = Depends(get_db)) -> dict:
+def create_faculty_accounts(
+    send_email: bool = False,
+    db: Session = Depends(get_db),
+) -> dict:
     """Create a FACULTY login for every active faculty member without one.
 
     The username is the employee ID. Generated passwords are returned once
     (they are stored only as hashes) so they can be handed out.
     """
+
+    if send_email and not email_is_configured():
+        raise HTTPException(
+            status_code=503,
+            detail="Email delivery was requested, but SMTP is not configured",
+        )
 
     linked = set(
         db.scalars(select(User.faculty_employee_id).where(User.faculty_employee_id.is_not(None)))
@@ -193,4 +203,20 @@ def create_faculty_accounts(db: Session = Depends(get_db)) -> dict:
             }
         )
     db.commit()
-    return {"created": created}
+
+    email_results = []
+    if send_email:
+        for account in created:
+            try:
+                send_faculty_credentials(
+                    recipient=account["email"],
+                    name=account["full_name"],
+                    username=account["username"],
+                    password=account["password"],
+                )
+            except Exception as exc:  # noqa: BLE001 - report per-recipient delivery failures
+                email_results.append({"username": account["username"], "error": str(exc)})
+            else:
+                email_results.append({"username": account["username"], "sent": True})
+
+    return {"created": created, "email_requested": send_email, "email_results": email_results}

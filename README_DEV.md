@@ -146,3 +146,52 @@ Every API route except `/health` and `/api/v1/auth/{status,setup,login}` require
 - Excel list sheets show day, clock time, subject, group, faculty, designation and room, with no internal session IDs. The CSV keeps `Session ID` because `stability_vs_previous` reads it back.
 - Grids merge multi-period sessions, colour each subject and end each row with that day's load. Group grids also show group blocked slots (when `hard.group_blocked_slots` is enabled) of every group whose students overlap, as the solver applies them: a section's block appears on its batches, and a batch's block appears on the section labelled with the batch code. Faculty and room grids show only global blocked slots. A **Faculty load** sheet (master and by-faculty workbooks) lists periods per day, the weekly total and the busiest day.
 - `GET /timetable/runs/{id}/pdf?by=group|faculty|room[&entity=KEY...][&download=true]` renders one A4 landscape page per entity from the stored run result. The web UI's **Print / PDF** button opens it.
+
+## Local quality checks
+
+Use the repository-managed environments:
+
+```bash
+uv sync --locked
+uv run ruff check .
+uv run pytest
+```
+
+For the frontend, run from `frontend/`:
+
+```bash
+npm ci
+npm run typecheck
+npm test -- --run
+npm run build
+```
+
+These checks are also run by `.github/workflows/quality.yml` on pushes and pull requests.
+
+## Django backend
+
+The Django backend now owns the `/api/v1` compatibility routes and serves the
+built React application. The original FastAPI app remains available as a
+rollback option while the remaining SQLAlchemy service bridges are removed:
+
+```bash
+uv run --locked python manage.py check
+uv run --locked python manage.py runserver
+```
+
+Django-started timetable runs set `DJANGO_WORKER=1` for the isolated solver
+process. That worker loads scheduling input, render metadata, progress, and
+results through Django ORM adapters. The legacy SQLAlchemy worker path remains
+available for rollback testing.
+
+Do not run `migrate` against an existing database yet. The Django table
+mappings are currently unmanaged while the schema remains owned by Alembic.
+Before switching a deployment to Django, run:
+
+```bash
+uv run --locked python manage.py verify_schema
+```
+
+This checks all mapped tables and columns. Use the existing Alembic backup and
+rollback procedure for schema changes; Django is currently the application
+layer, not the schema owner.

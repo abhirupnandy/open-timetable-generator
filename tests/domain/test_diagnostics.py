@@ -113,6 +113,8 @@ def test_minimum_lock_and_role_checks():
         faculty_designations={2: "PHD_SCHOLAR"},
     )
     assert "ROLE_RESTRICTION" in codes(run_presolve_checks(phd.timetable_input, config))
+    with pytest.raises(EmptyDomainsError, match="may not teach LECTURE"):
+        build_scheduling_candidate_domains(phd, config)
 
 
 def test_solve_raises_presolve_error_with_reasons():

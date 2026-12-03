@@ -177,6 +177,14 @@ def parse_workbook(data: bytes) -> tuple[dict[str, list[tuple[int, Record]]], li
             if name:
                 positions.setdefault(name, index)
 
+        # Human-friendly workbook aliases. Keep the canonical internal field
+        # names so validation and persistence remain unchanged.
+        if spec.name == "Assignments" and "faculty_employee_id" not in positions:
+            for alias in ("faculty_name", "faculty"):
+                if alias in positions:
+                    positions["faculty_employee_id"] = positions[alias]
+                    break
+
         missing = [column.name for column in spec.columns if column.name not in positions]
         required_missing = [name for name in missing if spec.column(name).required]
         if required_missing:
@@ -239,6 +247,31 @@ def _check_unique(spec: Sheet, rows, column: str, issues: list[ImportIssue]) -> 
 def validate(parsed: dict[str, list[tuple[int, Record]]]) -> list[ImportIssue]:
     issues: list[ImportIssue] = []
     sheet = SHEETS_BY_NAME
+
+    faculty_names: dict[str, str] = {}
+    duplicate_names: set[str] = set()
+    for _, record in parsed["Faculty"]:
+        name = str(record.get("name") or "").strip().casefold()
+        employee_id = record.get("employee_id")
+        if not name or employee_id is None:
+            continue
+        if name in faculty_names:
+            duplicate_names.add(name)
+        else:
+            faculty_names[name] = str(employee_id)
+    for sheet_name in ("Assignments", "SessionLocks"):
+        for row_number, record in parsed[sheet_name]:
+            value = record.get("faculty_employee_id")
+            if value is None:
+                continue
+            candidate = str(value).strip()
+            if candidate in {str(item.get("employee_id")) for _, item in parsed["Faculty"]}:
+                continue
+            name_key = candidate.casefold()
+            if name_key in duplicate_names:
+                issues.append(ImportIssue(sheet_name, row_number, "faculty_employee_id", f"faculty name {candidate!r} is ambiguous"))
+            elif name_key in faculty_names:
+                record["faculty_employee_id"] = faculty_names[name_key]
 
     codes = {
         "Schools": _check_unique(sheet["Schools"], parsed["Schools"], "code", issues),

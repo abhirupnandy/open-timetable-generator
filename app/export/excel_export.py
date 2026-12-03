@@ -341,6 +341,59 @@ def _write_load_sheet(
     _page_setup(worksheet, title_rows=f"{header_row}:{header_row}")
 
 
+def _write_free_slots_sheet(
+    worksheet,
+    entries: Sequence[TimetableViewEntry],
+    calendar: ExportCalendar,
+    *,
+    by: str,
+    group_parents: Mapping[str, str | None] | None = None,
+) -> None:
+    """List unoccupied timetable periods for every exported entity."""
+
+    headers = ["Entity", "Day", "Period", "Time"]
+    header_row = _write_title(
+        worksheet,
+        f"Free slots by {by}",
+        "Periods without a scheduled session; lunch and blocked periods are excluded.",
+        len(headers),
+    )
+    _write_header(worksheet, header_row, headers)
+    row = header_row
+    for entity in entities(entries, by, group_parents):
+        selected = entries_for(entries, by, entity.key, group_parents)
+        for day in calendar.days:
+            blocked = calendar.for_entity(by, entity.key, group_parents).blocked
+            occupied = {
+                period
+                for entry in selected
+                if entry.day.value == day
+                for period in range(entry.start_period, entry.end_period + 1)
+            }
+            for period in calendar.periods:
+                if period in occupied or (day, period) in blocked:
+                    continue
+                row += 1
+                values = [
+                    entity.key,
+                    day_title(day),
+                    f"P{period}",
+                    calendar.time_range(period, period),
+                ]
+                for column, value in enumerate(values, start=1):
+                    cell = worksheet.cell(row, column, value)
+                    cell.border = BORDER
+                    if column in (3, 4):
+                        cell.alignment = CENTER
+                    if row % 2:
+                        cell.fill = BAND_FILL
+
+    for column, width in enumerate((28, 14, 12, 16), start=1):
+        worksheet.column_dimensions[get_column_letter(column)].width = width
+    worksheet.freeze_panes = worksheet.cell(header_row + 1, 1)
+    _page_setup(worksheet, title_rows=f"{header_row}:{header_row}")
+
+
 # ---------------------------------------------------------------------------
 # Public list exports
 # ---------------------------------------------------------------------------
@@ -600,6 +653,15 @@ def export_grid_workbook(
             by=by,
             title=f"{by.title()}: {entity.title}",
             subtitle=subtitle,
+        )
+
+    if entries:
+        _write_free_slots_sheet(
+            workbook.create_sheet("Free slots"),
+            entries,
+            calendar,
+            by=by,
+            group_parents=group_parents,
         )
 
     return _save(workbook, Path(output_path))

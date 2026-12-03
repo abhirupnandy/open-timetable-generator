@@ -32,6 +32,9 @@ DEFAULT_CONFIG_PATH = Path(__file__).resolve().parents[2] / "config" / "timetabl
 WEEKDAYS = ("MONDAY", "TUESDAY", "WEDNESDAY", "THURSDAY", "FRIDAY", "SATURDAY")
 DESIGNATIONS = ("PROFESSOR", "ASSOCIATE_PROFESSOR", "ASSISTANT_PROFESSOR", "PHD_SCHOLAR")
 SUBJECT_TYPES = ("LECTURE", "LAB", "TUTORIAL")
+# A run may be given up to one week of solver time.  Keep this ceiling in the
+# configuration layer as well as the API layer so all entry points agree.
+MAX_SOLVER_TIME_SECONDS = 7 * 24 * 60 * 60
 
 _TIME_PATTERN = re.compile(r"^([01]\d|2[0-3]):([0-5]\d)$")
 
@@ -191,7 +194,7 @@ class CalendarConfig(_Strict):
 
 
 class SolverConfig(_Strict):
-    max_time_seconds: float = Field(default=120.0, gt=0)
+    max_time_seconds: float = Field(default=120.0, gt=0, le=MAX_SOLVER_TIME_SECONDS)
     workers: int = Field(default=8, ge=1)
     log_progress: bool = False
     random_seed: int | None = None

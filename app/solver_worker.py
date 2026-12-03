@@ -1,13 +1,13 @@
 """Standalone entrypoint that executes one timetable run outside the API process.
 
-Invoked as ``python -m app.solver_worker <run_id> <config_json_path>`` by
-``RunManager.start`` (see ``app.api.v1.timetable``). Running the solve in its
-own OS process means it can be cancelled with a signal (``RunManager.cancel``)
+Invoked as ``python -m app.solver_worker <run_id> <config_json_path>`` by the
+run service. Running the solve in its own OS process means it can be cancelled
+with a signal
 regardless of which API worker handles the HTTP request, and a run survives
 an API process restart instead of being silently orphaned.
 
-``DATABASE_URL`` and ``OUTPUT_DIR`` are read from the environment (set by
-``RunManager.start``) so this process talks to the same database and output
+``DATABASE_URL`` and ``OUTPUT_DIR`` are read from the environment (set by the
+run service) so this process talks to the same database and output
 directory as the API that spawned it, including in tests with an isolated
 per-test database.
 """
@@ -35,21 +35,12 @@ def main() -> None:
     from app.core.config import settings
     from app.core.logging import configure_logging
     from app.core.timetable_config import TimetableConfig
-    from app.db.session import get_session_factory
+    from app.worker_runtime import execute_run
 
     configure_logging(settings.output_dir, settings.log_level)
 
-    # Imported lazily (after logging is configured, and after DATABASE_URL /
-    # OUTPUT_DIR are read from the environment above) to avoid pulling in
-    # FastAPI routing machinery before it's needed; RunManager is reused as-is
-    # so the run pipeline (loading data, solving, validating, exporting)
-    # isn't duplicated here.
-    from app.api.v1.timetable import RunManager
-
     config = TimetableConfig.model_validate_json(Path(config_path).read_text())
-
-    manager = RunManager(get_session_factory(), Path(settings.output_dir), recover=False)
-    manager._execute(run_id, config, cancel_event=cancel_event)
+    execute_run(run_id, config, cancel_event)
 
 
 if __name__ == "__main__":

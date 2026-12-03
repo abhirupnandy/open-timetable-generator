@@ -177,7 +177,7 @@ def test_group_grid_includes_parent_sessions(tmp_path):
         calendar=CALENDAR,
     )
     workbook = load_workbook(path)
-    assert set(workbook.sheetnames) == {"G1", "G1-B1", "G2"}
+    assert set(workbook.sheetnames) == {"G1", "G1-B1", "G2", "Free slots"}
 
     batch = workbook["G1-B1"]
     assert batch["A5"].value == "Monday"

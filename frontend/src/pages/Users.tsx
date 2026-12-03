@@ -21,6 +21,7 @@ interface Draft {
   password: string;
   role: Role;
   faculty_employee_id: string;
+  school_id: string;
   is_active: boolean;
 }
 
@@ -30,6 +31,7 @@ const EMPTY: Draft = {
   password: "",
   role: "COORDINATOR",
   faculty_employee_id: "",
+  school_id: "",
   is_active: true,
 };
 
@@ -53,6 +55,7 @@ export function Users() {
   const toast = useToast();
   const users = useQuery({ queryKey: ["users"], queryFn: api.users });
   const faculty = useResource("faculty");
+  const schools = useResource("schools");
   const [draft, setDraft] = useState<Draft | null>(null);
   const [formError, setFormError] = useState("");
   const [deleting, setDeleting] = useState<CurrentUser | null>(null);
@@ -67,6 +70,7 @@ export function Users() {
         full_name: value.full_name,
         role: value.role,
         faculty_employee_id: value.role === "FACULTY" ? value.faculty_employee_id || null : null,
+        school_id: value.school_id ? Number(value.school_id) : null,
         is_active: value.is_active,
       };
       if (value.password) body.password = value.password;
@@ -91,10 +95,14 @@ export function Users() {
   });
 
   const bulk = useMutation({
-    mutationFn: api.createFacultyAccounts,
+    mutationFn: (sendEmail: boolean) => api.createFacultyAccounts(sendEmail),
     onSuccess: (result) => {
       refresh();
       setCreated(result.created);
+      const failed = result.email_results.filter((item) => item.error).length;
+      if (result.email_requested) {
+        toast(failed ? `${failed} credential email(s) failed` : "Credential emails sent", failed ? "bad" : undefined);
+      }
     },
     onError: (error: Error) => toast(error.message, "bad"),
   });
@@ -114,9 +122,8 @@ export function Users() {
       title="User accounts"
       actions={
         <>
-          <button className="button" onClick={() => bulk.mutate()} disabled={bulk.isPending}>
-            Create faculty accounts
-          </button>
+          <button className="button" onClick={() => bulk.mutate(false)} disabled={bulk.isPending}>Create faculty accounts</button>
+          <button className="button primary" onClick={() => bulk.mutate(true)} disabled={bulk.isPending}>Create & email credentials</button>
           <button className="button primary" onClick={() => edit(EMPTY)}>
             Add account
           </button>
@@ -175,6 +182,7 @@ export function Users() {
                             password: "",
                             role: user.role,
                             faculty_employee_id: user.faculty_employee_id ?? "",
+                            school_id: user.school_id ? String(user.school_id) : "",
                             is_active: user.is_active,
                           })
                         }
@@ -248,6 +256,15 @@ export function Users() {
                 </select>
               </label>
             )}
+            <label className="field">
+              <span>School scope</span>
+              <select value={draft.school_id} onChange={(e) => setDraft({ ...draft, school_id: e.target.value })}>
+                <option value="">All schools (global administrator)</option>
+                {(schools.data ?? []).map((school) => (
+                  <option key={school.id} value={String(school.id)}>{String(school.name ?? school.code)}</option>
+                ))}
+              </select>
+            </label>
             <label className="field">
               <span>{draft.id ? "New password (leave empty to keep)" : "Password *"}</span>
               <input

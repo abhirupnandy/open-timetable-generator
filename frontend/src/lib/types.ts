@@ -1,4 +1,4 @@
-// Shapes returned by the FastAPI backend (/api/v1).
+// Shapes returned by the Django compatibility API (/api/v1).
 
 export type Row = { id: number } & Record<string, unknown>;
 
@@ -188,6 +188,8 @@ export interface CurrentUser {
   full_name: string;
   role: Role;
   faculty_employee_id: string | null;
+  school_id?: number | null;
+  school_name?: string | null;
   faculty: { employee_id: string; name: string; designation: string; designation_label: string } | null;
   is_active: boolean;
   last_login_at: string | null;

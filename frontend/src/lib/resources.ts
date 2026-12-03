@@ -24,7 +24,7 @@ export type ResourceKey =
   | "group-blocked-slots"
   | "session-locks";
 
-export type FieldType = "text" | "email" | "int" | "bool" | "nullbool" | "enum" | "ref";
+export type FieldType = "text" | "email" | "int" | "bool" | "nullbool" | "enum" | "ref" | "days";
 
 export interface Field {
   name: string;
@@ -118,10 +118,16 @@ export const RESOURCES: Record<ResourceKey, Resource> = {
         nullable: true,
         hint: "Used by the faculty_preferred_day_off soft constraint.",
       },
+      {
+        name: "allowed_days",
+        type: "days",
+        nullable: true,
+        hint: "Leave empty for all days, or select the weekdays when this faculty member may teach.",
+      },
       { name: "school_id", label: "School", type: "ref", ref: "schools", required: true },
       active,
     ],
-    columns: ["employee_id", "name", "designation", "time_preference", "preferred_day_off", "is_active"],
+    columns: ["employee_id", "name", "designation", "time_preference", "preferred_day_off", "allowed_days", "is_active"],
   },
   rooms: {
     key: "rooms",
@@ -144,7 +150,7 @@ export const RESOURCES: Record<ResourceKey, Resource> = {
       },
       active,
     ],
-    columns: ["code", "name", "room_type", "capacity", "is_shared", "is_active"],
+    columns: ["code", "name", "room_type", "capacity", "school_id", "is_shared", "is_active"],
   },
   subjects: {
     key: "subjects",
@@ -184,7 +190,10 @@ export const RESOURCES: Record<ResourceKey, Resource> = {
     path: "/assignments",
     display: (row, refs) =>
       [
-        refLabel(refs, "subjects", row.subject_id),
+        (() => {
+          const subject = refs.subjects?.find((item) => item.id === row.subject_id);
+          return subject ? `${text(subject, "name")} (${text(subject, "code")})` : refLabel(refs, "subjects", row.subject_id);
+        })(),
         refLabel(refs, "groups", row.academic_group_id),
         refLabel(refs, "faculty", row.faculty_id),
       ].join(" · "),
@@ -206,6 +215,7 @@ export const RESOURCES: Record<ResourceKey, Resource> = {
     ],
     columns: [
       "subject_id",
+      "course_id",
       "academic_group_id",
       "faculty_id",
       "sessions_per_week",
@@ -214,6 +224,7 @@ export const RESOURCES: Record<ResourceKey, Resource> = {
       "required_room_type",
       "is_active",
     ],
+    extraRefs: ["courses"],
   },
   unavailability: {
     key: "unavailability",

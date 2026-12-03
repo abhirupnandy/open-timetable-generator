@@ -13,6 +13,7 @@ wheels/
 .env
 .env.*
 data/.secret_key
+data/backups/
 
 # Databases
 *.db

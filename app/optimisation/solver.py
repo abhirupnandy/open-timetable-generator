@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import logging
 import os
 import threading
 import time
@@ -20,6 +21,8 @@ from app.domain.scheduling_candidate_domains import (
 )
 from app.optimisation.constraints import PenaltyTerm, apply_constraints
 from app.optimisation.model_context import ModelContext, build_model_context
+
+logger = logging.getLogger(__name__)
 
 
 @dataclass(frozen=True)
@@ -60,10 +63,14 @@ class InfeasibleTimetableError(RuntimeError):
         status: str,
         diagnostics: list[Diagnostic],
         enabled_hard_constraints: list[str],
+        solver_stats: dict[str, int | float] | None = None,
+        response_stats: str | None = None,
     ) -> None:
         self.status = status
         self.diagnostics = diagnostics
         self.enabled_hard_constraints = enabled_hard_constraints
+        self.solver_stats = solver_stats or {}
+        self.response_stats = response_stats or ""
 
         lines = [f"CP-SAT could not find a timetable. Status={status}"]
 
@@ -75,6 +82,12 @@ class InfeasibleTimetableError(RuntimeError):
 
         lines.append("Enabled optional hard constraints (candidates to relax):")
         lines.extend(f"  - {name}" for name in enabled_hard_constraints or ["(none)"])
+        if self.solver_stats:
+            lines.append("CP-SAT model/search statistics:")
+            lines.extend(f"  {key}: {value}" for key, value in self.solver_stats.items())
+        if self.response_stats:
+            lines.append("CP-SAT response diagnostics:")
+            lines.extend(f"  {line}" for line in self.response_stats.splitlines() if line.strip())
 
         super().__init__("\n".join(lines))
 
@@ -126,6 +139,21 @@ def build_model(
         raise PreSolveError(diagnostics)
 
     context = build_model_context(problem, domains, config, hierarchy)
+    candidate_count = sum(len(items) for items in domains.values())
+    estimated_model_mb = candidate_count * 0.004
+    if candidate_count > 100_000:
+        logger.warning(
+            "Large timetable candidate domain: %d candidates across %d sessions "
+            "(estimated model size %.1f MB)",
+            candidate_count,
+            len(domains),
+            estimated_model_mb,
+        )
+    if config.solver.workers > 8:
+        logger.warning(
+            "Configured CP-SAT worker count %d is high; memory usage may be substantial",
+            config.solver.workers,
+        )
     terms = apply_constraints(context)
 
     objective_terms = [term.weight * term.var for term in terms if term.weight]
@@ -195,7 +223,14 @@ def _workers_within_memory(requested: int) -> int:
     if available is None:
         return requested
     by_memory = max(1, available // _BYTES_PER_WORKER)
-    return max(1, min(requested, by_memory))
+    workers = max(1, min(requested, by_memory))
+    if workers < requested:
+        logger.warning(
+            "Capping CP-SAT workers from %d to %d based on available memory",
+            requested,
+            workers,
+        )
+    return workers
 
 
 def _watch_for_cancellation(
@@ -262,10 +297,24 @@ def solve(
     if status not in (cp_model.OPTIMAL, cp_model.FEASIBLE):
         if cancel_event is not None and cancel_event.is_set():
             raise SolveCancelledError(status_name)
+        solver_stats = {
+            "sessions": len(context.domains),
+            "candidates": len(context.entries),
+            "variables": len(context.model.proto.variables),
+            "constraints": len(context.model.proto.constraints),
+            "wall_time_seconds": round(solver.wall_time, 3),
+            "branches": solver.num_branches,
+            "conflicts": solver.num_conflicts,
+            "booleans": solver.num_booleans,
+        }
+        response_stats = solver.response_stats()
+        logger.warning("CP-SAT failed with %s\n%s", status_name, response_stats)
         raise InfeasibleTimetableError(
             status_name,
             built.diagnostics,
             config.enabled_optional_hard_constraints(),
+            solver_stats,
+            response_stats,
         )
 
     selected: list[SchedulingCandidate] = []
