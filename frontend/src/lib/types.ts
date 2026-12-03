@@ -92,7 +92,7 @@ export interface RunResult {
 export interface RunDetail extends RunSummary {
   error_detail: string | null;
   log: string;
-  files: { name: string; label: string }[];
+  files: (string | { name: string; label: string })[];
   result: RunResult | null;
 }
 

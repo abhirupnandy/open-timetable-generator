@@ -11,6 +11,22 @@ import { useToast } from "./Toasts";
 
 const STAGES = ["queued", "loading", "solving", "validating", "exporting", "done"];
 
+function numeric(value: number | null | undefined, digits = 2): string {
+  return value == null || !Number.isFinite(value) ? "—" : value.toFixed(digits);
+}
+
+function fileLabel(file: string | { name: string; label: string }) {
+  if (typeof file !== "string") return file;
+  const labels: Record<string, string> = {
+    "timetable_master.csv": "Download CSV",
+    "timetable_master.xlsx": "Download Excel",
+    "timetable_by_day.xlsx": "Excel by day",
+    "timetable_by_faculty.xlsx": "Excel by faculty",
+    "timetable_by_room.xlsx": "Excel by room",
+  };
+  return { name: file, label: labels[file] ?? file.replace(/_/g, " ") };
+}
+
 /** Live view of one run: progress while running, then results or failure details. */
 export function RunPanel({ runId }: { runId: string }) {
   const queryClient = useQueryClient();
@@ -43,7 +59,7 @@ export function RunPanel({ runId }: { runId: string }) {
 function RunProgress({ run }: { run: RunDetail }) {
   const queryClient = useQueryClient();
   const toast = useToast();
-  const percent = Math.min(100, (run.elapsed_seconds / run.max_time_seconds) * 100);
+  const percent = run.max_time_seconds > 0 ? Math.min(100, (run.elapsed_seconds / run.max_time_seconds) * 100) : 0;
   const current = STAGES.indexOf(run.stage);
 
   const cancel = useMutation({
@@ -58,9 +74,9 @@ function RunProgress({ run }: { run: RunDetail }) {
   return (
     <div className="card">
       <div className="card-head">
-        <h2>Generating timetable{run.session_count ? ` for ${run.session_count} sessions` : ""}…</h2>
+        <h2>{run.stage === "queued" ? "Run details" : "Generating timetable"}{run.session_count ? ` · ${run.session_count} sessions` : ""}</h2>
         <div>
-          <Badge>{run.cancel_requested ? "cancelling" : "running"}</Badge>{" "}
+            <Badge>{run.cancel_requested ? "cancelling" : humanize(run.stage)}</Badge>{" "}
           <button
             type="button"
             className="button"
@@ -79,8 +95,8 @@ function RunProgress({ run }: { run: RunDetail }) {
         ))}
       </ol>
       <p className="muted">
-        {run.elapsed_seconds.toFixed(0)}s elapsed, time limit {run.max_time_seconds}s. CP-SAT keeps improving the
-        timetable until the limit.
+        Started {formatDateTime(run.started_at)} · {numeric(run.elapsed_seconds, 0)}s elapsed · time limit {numeric(run.max_time_seconds, 0)}s.
+        {run.stage === "queued" ? " The worker is being prepared." : " CP-SAT keeps improving the timetable until the limit."}
       </p>
       <div className="progress" role="progressbar" aria-valuenow={Math.round(percent)} aria-valuemin={0} aria-valuemax={100}>
         <div style={{ width: `${percent}%` }} />
@@ -157,15 +173,13 @@ export function RunResultView({ run }: { run: RunDetail }) {
           </div>
         </div>
         <p className="muted">
-          {formatDateTime(run.started_at)} · objective {report.objective_value ?? "—"} · best bound{" "}
-          {report.best_bound ?? "—"} · solve {report.wall_time_seconds}s · build {report.build_time_seconds}s ·{" "}
-          {report.model_stats.candidates} candidates, {report.model_stats.variables} variables
+          {formatDateTime(run.started_at)} · total penalty {numeric(report.total_weighted_penalty)} · objective {numeric(report.objective_value)} · best bound {numeric(report.best_bound)} · solve {numeric(report.wall_time_seconds)}s · build {numeric(report.build_time_seconds)}s · {report.model_stats.candidates ?? 0} candidates, {report.model_stats.variables ?? 0} variables
         </p>
         <div className="tiles">
           {Object.entries(report.metrics).map(([key, value]) => (
             <div key={key} className="tile">
               <div className="tile-label">{humanize(key)}</div>
-              <div className="tile-value">{value}</div>
+              <div className="tile-value">{numeric(value)}</div>
             </div>
           ))}
         </div>
@@ -173,11 +187,7 @@ export function RunResultView({ run }: { run: RunDetail }) {
           <Link className="button primary" to={`/timetable?run=${run.id}`}>
             View timetable
           </Link>
-          {run.files.map((file) => (
-            <a key={file.name} className="button" href={api.fileUrl(run.id, file.name)} download>
-              {file.label}
-            </a>
-          ))}
+          {run.files.map((rawFile) => { const file = fileLabel(rawFile); return <a key={file.name} className="button" href={api.fileUrl(run.id, file.name)} download>{file.label}</a>; })}
         </div>
         {result.diagnostics.length > 0 && (
           <ul className="muted">
@@ -220,10 +230,10 @@ export function RunResultView({ run }: { run: RunDetail }) {
                     {row.key} {row.constraint_id && <Badge>{row.constraint_id}</Badge>}
                   </td>
                   <td>{row.mode}</td>
-                  <td className="num">{row.weight}</td>
-                  <td className="num">{row.raw_penalty}</td>
-                  <td className="num">{row.weighted_penalty}</td>
-                  <td className="num">{row.solver_penalty ?? "—"}</td>
+                  <td className="num">{numeric(row.weight)}</td>
+                  <td className="num">{numeric(row.raw_penalty)}</td>
+                  <td className="num">{numeric(row.weighted_penalty)}</td>
+                  <td className="num">{numeric(row.solver_penalty)}</td>
                   <td>
                     {row.mismatch ? <Badge>mismatch</Badge> : row.solver_penalty !== null ? <Badge>ok</Badge> : null}
                   </td>
@@ -236,7 +246,7 @@ export function RunResultView({ run }: { run: RunDetail }) {
                   <b>Total weighted penalty</b>
                 </td>
                 <td className="num">
-                  <b>{report.total_weighted_penalty}</b>
+                  <b>{numeric(report.total_weighted_penalty)}</b>
                 </td>
                 <td colSpan={2} />
               </tr>
@@ -256,7 +266,7 @@ export function RunResultView({ run }: { run: RunDetail }) {
           <div className="tiles">
             <div className="tile">
               <div className="tile-label">Raw penalty (S2)</div>
-              <div className="tile-value">{report.assignment_balance.raw_penalty}</div>
+              <div className="tile-value">{numeric(report.assignment_balance.raw_penalty)}</div>
             </div>
           </div>
         </div>
