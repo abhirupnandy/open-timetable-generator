@@ -19,7 +19,9 @@ from records.models import (
     Subject,
     TeachingAssignment,
     Unavailability,
+    RoomAllocation,
 )
+from accounts.models import User
 
 
 def import_workbook_django(data: bytes) -> ImportResult:
@@ -36,6 +38,10 @@ def import_workbook_django(data: bytes) -> ImportResult:
 
     try:
         with transaction.atomic():
+            # Login accounts survive data-workbook replacement. Clear their
+            # optional school scope before schools are removed; global admins
+            # can reassign school admins after the new workbook is imported.
+            User.objects.exclude(school_id=None).update(school_id=None)
             for model in (
                 SessionLock,
                 GroupBlockedSlot,
@@ -43,6 +49,7 @@ def import_workbook_django(data: bytes) -> ImportResult:
                 TeachingAssignment,
                 AcademicGroup,
                 Subject,
+                RoomAllocation,
                 Room,
                 Faculty,
                 Course,
