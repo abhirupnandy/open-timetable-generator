@@ -32,6 +32,11 @@ signal.signal(signal.SIGTERM, lambda *_args: cancel_event.set())
 def main() -> None:
     run_id, config_path = sys.argv[1], sys.argv[2]
 
+    import os
+    os.environ.setdefault("DJANGO_SETTINGS_MODULE", "django_project.settings")
+    import django
+    django.setup()
+
     from app.core.config import settings
     from app.core.logging import configure_logging
     from app.core.timetable_config import TimetableConfig
