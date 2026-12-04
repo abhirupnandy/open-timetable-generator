@@ -12,7 +12,7 @@ from app.domain.timetable_views import designation_label
 from records.models import Faculty, School
 
 from .models import User
-from .scope import scope_queryset
+from .scope import user_school_ids
 
 COOKIE_NAME = "tt_session"
 
@@ -179,17 +179,19 @@ def password(request):
     return response
 
 
-def _admin(request):
+def _global_admin(request):
     user = _token_user(request)
     if user is None:
         return None, JsonResponse({"detail": "Sign in to continue"}, status=401)
-    if user.role != "ADMIN":
-        return None, JsonResponse({"detail": "Only administrators can do this"}, status=403)
+    if user_school_ids(user) is not None:
+        return None, JsonResponse(
+            {"detail": "Only the global administrator can manage accounts"}, status=403
+        )
     return user, None
 
 
 def users(request):
-    current, error = _admin(request)
+    _, error = _global_admin(request)
     if error:
         return error
     if request.method == "POST":
@@ -206,8 +208,6 @@ def users(request):
         school_id = data.get("school_id")
         if school_id and not School.objects.filter(id=school_id).exists():
             return JsonResponse({"detail": "School not found"}, status=404)
-        if current.school_id is not None and school_id != current.school_id:
-            return JsonResponse({"detail": "You can only create users for your school"}, status=403)
         user = User.objects.create(
             username=str(data["username"]).strip(),
             full_name=str(data.get("full_name", "")).strip(),
@@ -223,16 +223,16 @@ def users(request):
     if request.method != "GET":
         return JsonResponse({"detail": "Method not allowed"}, status=405)
     return JsonResponse(
-        [_user_payload(user) for user in scope_queryset(User.objects.all(), current)], safe=False
+        [_user_payload(user) for user in User.objects.all()], safe=False
     )
 
 
 @csrf_exempt
 def user_detail(request, user_id: int):
-    current, error = _admin(request)
+    current, error = _global_admin(request)
     if error:
         return error
-    user = scope_queryset(User.objects.all(), current).filter(id=user_id).first()
+    user = User.objects.filter(id=user_id).first()
     if user is None:
         return JsonResponse({"detail": "User not found"}, status=404)
     if request.method == "DELETE":
@@ -246,8 +246,6 @@ def user_detail(request, user_id: int):
     if "school_id" in data:
         if data["school_id"] and not School.objects.filter(id=data["school_id"]).exists():
             return JsonResponse({"detail": "School not found"}, status=404)
-        if current.school_id is not None and data["school_id"] != current.school_id:
-            return JsonResponse({"detail": "You can only assign users to your school"}, status=403)
         user.school_id = data["school_id"] or None
     for field in ("username", "full_name", "role", "faculty_employee_id", "is_active"):
         if field in data:
@@ -264,7 +262,7 @@ def user_detail(request, user_id: int):
 
 @csrf_exempt
 def faculty_accounts(request):
-    current, error = _admin(request)
+    _, error = _global_admin(request)
     if error:
         return error
     if request.method != "POST":
@@ -277,8 +275,6 @@ def faculty_accounts(request):
     now = datetime.now(UTC)
     created = []
     members = Faculty.objects.filter(is_active=True).order_by("employee_id")
-    if current.school_id is not None:
-        members = members.filter(school_id=current.school_id)
     for member in members:
         if (
             member.employee_id in linked

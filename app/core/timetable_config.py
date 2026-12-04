@@ -23,6 +23,7 @@ import re
 import tomllib
 from enum import StrEnum
 from pathlib import Path
+from tempfile import NamedTemporaryFile
 from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
@@ -647,11 +648,22 @@ class ConfigStore:
 
     def save(self, config: TimetableConfig) -> TimetableConfig:
         self.path.parent.mkdir(parents=True, exist_ok=True)
-        temporary = self.path.with_suffix(".toml.tmp")
-        temporary.write_text(dump_timetable_config(config), encoding="utf-8")
-        temporary.replace(self.path)
+        with NamedTemporaryFile(
+            mode="w",
+            encoding="utf-8",
+            dir=self.path.parent,
+            prefix=f".{self.path.name}.",
+            delete=False,
+        ) as stream:
+            temporary = Path(stream.name)
+            try:
+                stream.write(dump_timetable_config(config))
+                stream.close()
+                temporary.replace(self.path)
+            finally:
+                temporary.unlink(missing_ok=True)
         self._cached = None
-        return self.load()
+        return config
 
     def reset(self) -> TimetableConfig:
         return self.save(TimetableConfig())

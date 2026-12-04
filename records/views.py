@@ -3,6 +3,8 @@ from __future__ import annotations
 import json
 from datetime import UTC, datetime
 
+from django.db import IntegrityError
+from django.db.models import Q
 from django.http import JsonResponse
 from django.views.decorators.csrf import csrf_exempt
 
@@ -65,7 +67,8 @@ def _faculty_payload(row: Faculty) -> dict:
 
 def _body(request) -> dict:
     try:
-        return json.loads(request.body or "{}")
+        data = json.loads(request.body or "{}")
+        return data if isinstance(data, dict) else {}
     except json.JSONDecodeError:
         return {}
 
@@ -119,6 +122,10 @@ def school_detail(request, school_id: int):
         return _not_found("School")
     if request.method == "GET":
         return JsonResponse(_school_payload(row))
+    if school_ids is not None:
+        return JsonResponse(
+            {"detail": "Only the global administrator can change schools"}, status=403
+        )
     if request.method == "DELETE":
         row.delete()
         return JsonResponse({}, status=204)
@@ -194,6 +201,9 @@ def faculty_detail(request, faculty_id: int):
         school = School.objects.filter(id=data["school_id"]).first()
         if school is None:
             return JsonResponse({"detail": "No school with the supplied school_id"}, status=404)
+        school_ids = user_school_ids(user)
+        if school_ids is not None and school.id not in school_ids:
+            return _outside_scope("School")
         row.school = school
     for field in (
         "employee_id",
@@ -257,23 +267,191 @@ def room_allocations(request):
     return JsonResponse(_row_payload(row), status=201)
 
 
-def _writable_fields(model):
-    return {
-        field.name
-        for field in model._meta.concrete_fields
-        if field.name not in {"id", "created_at", "updated_at"}
-    }
+_SCHOOL_FIELDS = {
+    Course: "school_id",
+    AcademicGroup: "course__school_id",
+    TeachingAssignment: "course__school_id",
+    GroupBlockedSlot: "academic_group__course__school_id",
+    SessionLock: "teaching_assignment__course__school_id",
+}
+
+
+def _outside_scope(resource: str) -> JsonResponse:
+    return JsonResponse({"detail": f"{resource} is outside your school scope"}, status=403)
 
 
 def _normalize_data(model, data: dict) -> dict:
-    allowed = _writable_fields(model)
-    values = {key: value for key, value in data.items() if key in allowed}
+    values = {}
     for field in model._meta.concrete_fields:
-        if field.name in values and field.is_relation:
-            values[f"{field.name}_id"] = values.pop(field.name)
+        if field.name in {"id", "created_at", "updated_at"}:
+            continue
+        if field.attname in data:
+            values[field.attname] = data[field.attname]
+        elif field.name in data:
+            values[field.attname] = data[field.name]
     return values
 
 
+def _resource_rows(model, user, requested_school=None):
+    rows = model.objects.all()
+    school_ids = user_school_ids(user)
+    if model is Room:
+        rows = room_scope_queryset(rows, user)
+        return rows.filter(school_id=requested_school) if requested_school else rows
+    if requested_school is not None:
+        school_ids = {requested_school}
+    if school_ids is None:
+        return rows
+    if model is Subject:
+        return rows.filter(Q(school_id__in=school_ids) | Q(school_id__isnull=True))
+    if model is Unavailability:
+        faculty = Faculty.objects.filter(school_id__in=school_ids).values("id")
+        rooms = Room.objects.filter(school_id__in=school_ids).values("id")
+        return rows.filter(
+            Q(resource_type="FACULTY", resource_id__in=faculty)
+            | Q(resource_type="ROOM", resource_id__in=rooms)
+        )
+    return rows.filter(**{f"{_SCHOOL_FIELDS[model]}__in": school_ids})
+
+
+def _foreign_key_error(resource: str) -> JsonResponse:
+    return JsonResponse({"detail": f"A valid {resource} is required"}, status=422)
+
+
+def _validate_resource(model, values, user, row=None):
+    school_ids = user_school_ids(user)
+
+    def value(field):
+        return values.get(field, getattr(row, field, None))
+
+    def valid_school(school_id, name):
+        if school_ids is not None and school_id not in school_ids:
+            return _outside_scope(name)
+        return None
+
+    if model is Room:
+        if school_ids is not None:
+            return _outside_scope("Room management")
+    elif model is Course:
+        school_id = value("school_id")
+        if error := valid_school(school_id, "Course"):
+            return error
+        if (
+            row is not None
+            and school_id != row.school_id
+            and TeachingAssignment.objects.filter(
+                course_id=row.id, subject__school_id__isnull=False
+            )
+            .exclude(subject__school_id=school_id)
+            .exists()
+        ):
+            return _foreign_key_error("course school compatible with its owned subjects")
+    elif model is Subject:
+        if school_ids is not None:
+            if row is None and values.get("school_id") is None and len(school_ids) == 1:
+                values["school_id"] = next(iter(school_ids))
+            if row is not None and row.school_id not in school_ids:
+                return _outside_scope("Subject management")
+            if error := valid_school(value("school_id"), "Subject"):
+                return error
+        school_id = value("school_id")
+        if row is not None and school_id is not None and school_id != row.school_id:
+            if (
+                TeachingAssignment.objects.filter(subject_id=row.id)
+                .exclude(course__school_id=school_id)
+                .exists()
+            ):
+                return _foreign_key_error("subject school compatible with its assignments")
+    elif model in {AcademicGroup, TeachingAssignment}:
+        course = Course.objects.filter(pk=value("course_id")).first()
+        if course is None:
+            return _foreign_key_error("course")
+        if error := valid_school(course.school_id, "Course"):
+            return error
+        if model is AcademicGroup:
+            if (
+                row is not None
+                and row.course_id != course.id
+                and (
+                    row.child_groups.exists()
+                    or TeachingAssignment.objects.filter(academic_group_id=row.id).exists()
+                )
+            ):
+                return JsonResponse(
+                    {"detail": "A group with batches or assignments cannot change courses"},
+                    status=422,
+                )
+            parent_id = value("parent_group_id")
+            seen = {row.id} if row is not None else set()
+            while parent_id is not None:
+                parent = AcademicGroup.objects.filter(pk=parent_id, course_id=course.id).first()
+                if parent is None:
+                    return _foreign_key_error("parent group in the same course")
+                if parent.id in seen:
+                    return JsonResponse({"detail": "Group hierarchy contains a cycle"}, status=422)
+                seen.add(parent.id)
+                parent_id = parent.parent_group_id
+        else:
+            if not AcademicGroup.objects.filter(
+                pk=value("academic_group_id"), course_id=course.id
+            ).exists():
+                return _foreign_key_error("group in the same course")
+            faculty = Faculty.objects.filter(pk=value("faculty_id")).first()
+            if faculty is None:
+                return _foreign_key_error("faculty member")
+            if error := valid_school(faculty.school_id, "Faculty member"):
+                return error
+            if (
+                not Subject.objects.filter(pk=value("subject_id"))
+                .filter(Q(school_id__isnull=True) | Q(school_id=course.school_id))
+                .exists()
+            ):
+                return _foreign_key_error("shared subject or subject in the course's school")
+    elif model is GroupBlockedSlot:
+        group = (
+            AcademicGroup.objects.filter(pk=value("academic_group_id"))
+            .select_related("course")
+            .first()
+        )
+        if group is None:
+            return _foreign_key_error("group")
+        return valid_school(group.course.school_id, "Group")
+    elif model is SessionLock:
+        assignment = (
+            TeachingAssignment.objects.filter(pk=value("teaching_assignment_id"))
+            .select_related("course")
+            .first()
+        )
+        if assignment is None:
+            return _foreign_key_error("teaching assignment")
+        if error := valid_school(assignment.course.school_id, "Teaching assignment"):
+            return error
+        room_id = value("room_id")
+        if room_id is not None:
+            course_school = assignment.course.school_id
+            allocated = RoomAllocation.objects.filter(
+                school_id=course_school, is_active=True
+            ).values("room_id")
+            if (
+                not Room.objects.filter(pk=room_id)
+                .filter(Q(school_id=course_school) | Q(is_shared=True) | Q(id__in=allocated))
+                .exists()
+            ):
+                return _foreign_key_error("room available to the course's school")
+    elif model is Unavailability:
+        resource_model = {"FACULTY": Faculty, "ROOM": Room}.get(value("resource_type"))
+        resource = (
+            resource_model.objects.filter(pk=value("resource_id")).first()
+            if resource_model
+            else None
+        )
+        if resource is None:
+            return _foreign_key_error("faculty or room resource")
+        return valid_school(resource.school_id, "Resource")
+    return None
+
+
+@csrf_exempt
 def resource_list(request, resource: str):
     user, error = _staff(request)
     if error:
@@ -281,90 +459,31 @@ def resource_list(request, resource: str):
     model = READ_MODELS.get(resource)
     if model is None:
         return JsonResponse({"detail": "Resource not found"}, status=404)
-    requested_school = request.GET.get("school_id")
-    if requested_school:
-        try:
-            requested_school = int(requested_school)
-        except ValueError:
-            return JsonResponse({"detail": "school_id must be an integer"}, status=422)
-        school_ids = user_school_ids(user)
-        if school_ids is not None and requested_school not in school_ids:
-            return JsonResponse({"detail": "School is outside your account scope"}, status=403)
-    if request.method != "GET":
-        if request.method != "POST":
-            return JsonResponse({"detail": "Method not allowed"}, status=405)
-        data = _normalize_data(model, _body(request))
-        school_ids = user_school_ids(user)
-        if school_ids is not None:
-            target_school_id = data.get("school_id")
-            if model is AcademicGroup:
-                target_school_id = (
-                    Course.objects.filter(id=data.get("course_id"))
-                    .values_list("school_id", flat=True)
-                    .first()
-                )
-            elif model is TeachingAssignment:
-                target_school_id = (
-                    Course.objects.filter(id=data.get("course_id"))
-                    .values_list("school_id", flat=True)
-                    .first()
-                )
-                group_school_id = (
-                    AcademicGroup.objects.filter(id=data.get("academic_group_id"))
-                    .values_list("course__school_id", flat=True)
-                    .first()
-                )
-                faculty_school_id = (
-                    Faculty.objects.filter(id=data.get("faculty_id"))
-                    .values_list("school_id", flat=True)
-                    .first()
-                )
-                if target_school_id != group_school_id or target_school_id != faculty_school_id:
-                    return JsonResponse(
-                        {"detail": "Course, group and faculty must belong to the same school"},
-                        status=422,
-                    )
-            if target_school_id is not None and target_school_id not in school_ids:
-                return JsonResponse(
-                    {"detail": "school_id is outside your school scope"}, status=403
-                )
+    if request.method == "GET":
+        requested_school = request.GET.get("school_id")
+        if requested_school:
+            try:
+                requested_school = int(requested_school)
+            except ValueError:
+                return JsonResponse({"detail": "school_id must be an integer"}, status=422)
+            school_ids = user_school_ids(user)
+            if school_ids is not None and requested_school not in school_ids:
+                return _outside_scope("School")
+        rows = _resource_rows(model, user, requested_school or None)
+        return JsonResponse([_row_payload(row) for row in rows], safe=False)
+    if request.method != "POST":
+        return JsonResponse({"detail": "Method not allowed"}, status=405)
+    data = _normalize_data(model, _body(request))
+    try:
+        if error := _validate_resource(model, data, user):
+            return error
         now = datetime.now(UTC)
-        data.update(created_at=now, updated_at=now)
-        try:
-            row = model.objects.create(**data)
-        except Exception as exc:
-            return JsonResponse({"detail": f"Could not create {resource}: {exc}"}, status=409)
-        return JsonResponse(_row_payload(row), status=201)
-    rows = model.objects.all()
-    if model is Room:
-        rows = room_scope_queryset(rows, user)
-        if requested_school:
-            rows = rows.filter(school_id=requested_school)
-    elif model is Course:
-        rows = scope_queryset(rows, user)
-        if requested_school:
-            rows = rows.filter(school_id=requested_school)
-    elif model is Faculty:
-        rows = scope_queryset(rows, user)
-        if requested_school:
-            rows = rows.filter(school_id=requested_school)
-    elif model is AcademicGroup:
-        rows = scope_queryset(rows, user, "course__school_id")
-        if requested_school:
-            rows = rows.filter(course__school_id=requested_school)
-    elif model is TeachingAssignment:
-        rows = scope_queryset(rows, user, "course__school_id")
-        if requested_school:
-            rows = rows.filter(course__school_id=requested_school)
-    elif model in {Subject}:
-        rows = (
-            rows.filter(teachingassignment__course__school_id__in=user_school_ids(user))
-            if user_school_ids(user) is not None
-            else rows
+        row = model.objects.create(**data, created_at=now, updated_at=now)
+    except TypeError, ValueError, IntegrityError:
+        return JsonResponse(
+            {"detail": f"Could not create {resource} with those values"}, status=409
         )
-    elif model is Unavailability and user_school_ids(user) is not None:
-        rows = rows
-    return JsonResponse([_row_payload(row) for row in rows], safe=False)
+    return JsonResponse(_row_payload(row), status=201)
 
 
 def _row_payload(row) -> dict:
@@ -394,66 +513,34 @@ def resource_detail(request, resource: str, row_id: int):
     model = READ_MODELS.get(resource)
     if model is None:
         return JsonResponse({"detail": "Resource not found"}, status=404)
-    row = model.objects.filter(id=row_id).first()
-    room_is_external = (
-        model is Room
-        and row is not None
-        and user.school_id is not None
-        and row.school_id != user.school_id
-    )
-    if (
-        row is not None
-        and model is Room
-        and not room_scope_queryset(Room.objects.filter(id=row_id), user).exists()
-    ):
-        row = None
-    if (
-        row is not None
-        and model is Course
-        and not scope_queryset(Course.objects.filter(id=row_id), user).exists()
-    ):
-        row = None
-    if (
-        row is not None
-        and model is Faculty
-        and not scope_queryset(Faculty.objects.filter(id=row_id), user).exists()
-    ):
-        row = None
-    if (
-        row is not None
-        and model is AcademicGroup
-        and not scope_queryset(
-            AcademicGroup.objects.filter(id=row_id), user, "course__school_id"
-        ).exists()
-    ):
-        row = None
-    if (
-        row is not None
-        and model is TeachingAssignment
-        and not scope_queryset(
-            TeachingAssignment.objects.filter(id=row_id), user, "course__school_id"
-        ).exists()
-    ):
-        row = None
+    row = _resource_rows(model, user).filter(id=row_id).first()
     if row is None:
         return _not_found(resource)
     if request.method == "GET":
         return JsonResponse(_row_payload(row))
-    if room_is_external:
-        return JsonResponse(
-            {"detail": "Rooms allocated to another school are read-only"}, status=403
-        )
+    school_ids = user_school_ids(user)
+    if school_ids is not None and (
+        model is Room or (model is Subject and row.school_id not in school_ids)
+    ):
+        return _outside_scope(f"{resource.capitalize()} management")
     if request.method == "DELETE":
-        row.delete()
+        try:
+            row.delete()
+        except IntegrityError:
+            return JsonResponse({"detail": f"{resource.capitalize()} is still in use"}, status=409)
         return JsonResponse({}, status=204)
     if request.method != "PATCH":
         return JsonResponse({"detail": "Method not allowed"}, status=405)
     values = _normalize_data(model, _body(request))
-    values["updated_at"] = datetime.now(UTC)
-    for key, value in values.items():
-        setattr(row, key, value)
     try:
-        row.save()
-    except Exception as exc:
-        return JsonResponse({"detail": f"Could not update {resource}: {exc}"}, status=409)
+        if error := _validate_resource(model, values, user, row):
+            return error
+        values["updated_at"] = datetime.now(UTC)
+        for key, value in values.items():
+            setattr(row, key, value)
+        row.save(update_fields=values.keys())
+    except TypeError, ValueError, IntegrityError:
+        return JsonResponse(
+            {"detail": f"Could not update {resource} with those values"}, status=409
+        )
     return JsonResponse(_row_payload(row))

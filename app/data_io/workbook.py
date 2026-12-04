@@ -452,6 +452,7 @@ def export_rows(db: Session) -> dict[str, list[dict[str, object]]]:
                 "code": item.code,
                 "name": item.name,
                 "subject_type": value(item.subject_type),
+                "school_code": school_code.get(item.school_id),
                 "is_active": item.is_active,
             }
             for item in subjects

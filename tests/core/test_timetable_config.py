@@ -116,3 +116,28 @@ def test_summary_and_enabled_hard_constraints():
     summary = "\n".join(config.summary_lines())
     assert "student_gaps" in summary and "weight=100" in summary
     assert "faculty_daily_span" in config.enabled_optional_hard_constraints()
+
+
+def test_concurrent_config_saves_use_independent_temporary_files(tmp_path, monkeypatch):
+    from concurrent.futures import ThreadPoolExecutor
+    from pathlib import Path
+    from threading import Barrier
+
+    from app.core.timetable_config import ConfigStore
+
+    path = tmp_path / "timetable.toml"
+    replace = Path.replace
+    barrier = Barrier(2, timeout=5)
+
+    def synced_replace(source, target):
+        barrier.wait()
+        return replace(source, target)
+
+    def save(seconds):
+        config = TimetableConfig.model_validate({"solver": {"max_time_seconds": seconds}})
+        return ConfigStore(path).save(config).solver.max_time_seconds
+
+    monkeypatch.setattr(Path, "replace", synced_replace)
+    with ThreadPoolExecutor(2) as executor:
+        assert list(executor.map(save, [30, 60])) == [30, 60]
+    assert ConfigStore(path).load().solver.max_time_seconds in (30, 60)

@@ -22,7 +22,7 @@ function openPdf(url: string) {
 }
 
 export function Timetable() {
-  const { isStaff, user } = useAuth();
+  const { isStaff, isGlobalAdmin, user } = useAuth();
   const runs = useQuery({ queryKey: ["runs"], queryFn: () => api.runs() });
   // Faculty cannot read the constraint config; runs carry their blocked slots.
   const config = useConfig(isStaff);
@@ -60,9 +60,9 @@ export function Timetable() {
       <Page title={title}>
         <div className="card empty">
           {isStaff ? (
-            <>
-              No timetable yet. <Link to="/generate">Generate one</Link> first.
-            </>
+            isGlobalAdmin
+              ? <>No timetable yet. <Link to="/generate">Generate one</Link> first.</>
+              : "No timetable yet."
           ) : (
             "No timetable has been published yet."
           )}

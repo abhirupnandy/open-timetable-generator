@@ -18,6 +18,11 @@ class TimetableRun(Base):
             sqlite_where=text("status = 'running'"),
             postgresql_where=text("status = 'running'"),
         ),
+        Index(
+            "uq_timetable_runs_published", "published", unique=True,
+            sqlite_where=text("published"),
+            postgresql_where=text("published"),
+        ),
     )
 
     id: Mapped[str] = mapped_column(String(32), primary_key=True)

@@ -81,3 +81,53 @@ def test_django_run_time_limit_matches_api_bounds(value):
             content_type="application/json",
         )
     assert response.status_code == 422
+
+
+@pytest.mark.parametrize("method,path", [
+    ("post", "/api/v1/timetable/runs"),
+    ("post", "/api/v1/timetable/runs/example/cancel"),
+    ("post", "/api/v1/timetable/runs/example/publish"),
+    ("post", "/api/v1/timetable/runs/example/unpublish"),
+    ("delete", "/api/v1/timetable/runs/example"),
+    ("put", "/api/v1/timetable/config"),
+    ("post", "/api/v1/timetable/config/reset"),
+    ("get", "/api/v1/users"),
+    ("patch", "/api/v1/users/1"),
+    ("post", "/api/v1/users/faculty-accounts"),
+])
+def test_institution_management_requires_global_admin(method, path):
+    from types import SimpleNamespace
+
+    school_admin = SimpleNamespace(role="ADMIN", school_id=1)
+    with (
+        patch("accounts.views._token_user", return_value=school_admin),
+        patch("records.views._token_user", return_value=school_admin),
+        patch("timetable.views._token_user", return_value=school_admin),
+    ):
+        assert getattr(Client(), method)(path).status_code == 403
+
+
+def test_workbook_upload_uses_its_own_body_limit():
+    from types import SimpleNamespace
+
+    from django.conf import settings
+
+    from timetable.data_views import MAX_UPLOAD_BYTES
+
+    admin = SimpleNamespace(role="ADMIN", school_id=None)
+    path = "/api/v1/data/import"
+    with (
+        patch("records.views._token_user", return_value=admin),
+        patch("timetable.data_views.import_workbook_django") as importer,
+    ):
+        importer.return_value.as_dict.return_value = {"ok": True}
+        workbook = bytes(settings.DATA_UPLOAD_MAX_MEMORY_SIZE + 1)
+        response = Client().post(path, workbook, content_type="application/octet-stream")
+        assert response.json() == {"ok": True}
+        importer.assert_called_once_with(workbook)
+
+        response = Client().post(
+            path, bytes(MAX_UPLOAD_BYTES + 1), content_type="application/octet-stream"
+        )
+        assert response.status_code == 413
+        importer.assert_called_once()

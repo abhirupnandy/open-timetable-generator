@@ -9,6 +9,7 @@ import { RunTable } from "../components/RunTable";
 import { ErrorBox, Loading } from "../components/States";
 import { useToast } from "../components/Toasts";
 import { api } from "../lib/api";
+import { useAuth } from "../lib/auth";
 import type { RunSummary } from "../lib/types";
 
 const FILTERS = [
@@ -19,6 +20,7 @@ const FILTERS = [
 ] as const;
 
 export function Runs() {
+  const { isGlobalAdmin } = useAuth();
   const { runId } = useParams();
   const navigate = useNavigate();
   const queryClient = useQueryClient();
@@ -80,8 +82,8 @@ export function Runs() {
             runs={runs.data ?? []}
             shownId={runId}
             onShow={(id) => navigate(`/runs/${id}`)}
-            onDelete={setDeleting}
-            onTogglePublish={(run) => togglePublish.mutate(run)}
+            onDelete={isGlobalAdmin ? setDeleting : undefined}
+            onTogglePublish={isGlobalAdmin ? (run) => togglePublish.mutate(run) : undefined}
           />
         )}
       </div>

@@ -119,6 +119,9 @@ class Subject(models.Model):
     code = models.CharField(max_length=30, unique=True)
     name = models.CharField(max_length=150)
     subject_type = models.CharField(max_length=20)
+    school = models.ForeignKey(
+        School, on_delete=models.DO_NOTHING, db_column="school_id", null=True, blank=True
+    )
     is_active = models.BooleanField()
     created_at = models.DateTimeField()
     updated_at = models.DateTimeField()

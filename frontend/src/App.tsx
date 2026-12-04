@@ -32,16 +32,17 @@ export function App({ pathname }: { pathname?: string }) {
 
   const user = session.data;
   const staff = isStaffRole(user.role);
+  const globalAdmin = user.role === "ADMIN" && user.school_id == null;
   const currentPath = pathname ?? (typeof window === "undefined" ? "/" : window.location.pathname);
   const screen = currentPath.split("/").filter(Boolean);
   let content = staff ? <Overview /> : <Timetable />;
   if (staff) {
-    if (screen[0] === "import" && user.role === "ADMIN" && user.school_id == null) content = <ImportData />;
-    else if (screen[0] === "generate") content = <Generate />;
+    if (screen[0] === "import" && globalAdmin) content = <ImportData />;
+    else if (screen[0] === "generate" && globalAdmin) content = <Generate />;
     else if (screen[0] === "runs") content = <Runs />;
     else if (screen[0] === "timetable") content = <Timetable />;
     else if (screen[0] === "constraints") content = <Constraints />;
-    else if (screen[0] === "users" && user.role === "ADMIN") content = <Users />;
+    else if (screen[0] === "users" && globalAdmin) content = <Users />;
     else if (screen[0] === "data" && screen[1]) content = <ResourcePage />;
   } else if (screen[0] === "timetable") {
     content = <Timetable />;

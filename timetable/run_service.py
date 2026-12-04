@@ -14,6 +14,8 @@ from pathlib import Path
 
 from django.conf import settings as django_settings
 from django.db import IntegrityError, transaction
+from django.db.models import Value
+from django.db.models.functions import Concat
 
 from accounts.scope import scope_queryset
 from app.core.timetable_config import TimetableConfig, load_timetable_config
@@ -77,12 +79,21 @@ class DjangoRunService:
             return False
         except PermissionError:
             return True
-        return True
+        # A child may have exited before its parent collected the exit status.
+        try:
+            state = Path(f"/proc/{pid}/stat").read_text().rsplit(")", 1)[1].split()[0]
+        except (OSError, IndexError):
+            return True
+        return state != "Z"
 
-    def recover_interrupted_runs(self) -> None:
+    @classmethod
+    def recover_interrupted_runs(cls, run_id: str | None = None) -> None:
         now = datetime.now(UTC)
-        for run in TimetableRun.objects.filter(status="running"):
-            if self._pid_alive(run.pid):
+        running = TimetableRun.objects.filter(status="running")
+        if run_id is not None:
+            running = running.filter(id=run_id)
+        for run in running:
+            if cls._pid_alive(run.pid):
                 continue
             if run.pid is None and now - run.started_at < timedelta(minutes=1):
                 continue
@@ -168,10 +179,13 @@ class DjangoRunService:
             raise RunServiceError(f"Run {run_id} not found", 404)
         if run.status != "running":
             raise RunServiceError(f"Run {run_id} is not running")
-        run.cancel_requested = True
-        run.log = (run.log or "") + "Cancellation requested\n"
-        run.save(update_fields=["cancel_requested", "log"])
-        run.refresh_from_db(fields=["pid", "stage", "status"])
+        updated = TimetableRun.objects.filter(id=run_id, status="running").update(
+            cancel_requested=True,
+            log=Concat("log", Value("Cancellation requested\n")),
+        )
+        if not updated:
+            raise RunServiceError(f"Run {run_id} is not running")
+        run.refresh_from_db()
         if run.status == "running" and run.pid and run.stage != "queued":
             try:
                 os.kill(run.pid, signal.SIGTERM)
@@ -200,14 +214,26 @@ class DjangoRunService:
                 if not validation.is_valid:
                     raise RunServiceError("This timetable has hard constraint violations")
                 run.result_json = result
-        with transaction.atomic():
-            if published:
-                TimetableRun.objects.filter(published=True).update(published=False)
-            run.published = published
-            fields = ["published"]
-            if published and run.is_edited:
-                fields.append("result_json")
-            run.save(update_fields=fields)
+        try:
+            with transaction.atomic():
+                if published:
+                    TimetableRun.objects.filter(published=True).exclude(id=run_id).update(
+                        published=False
+                    )
+                run.published = published
+                fields = ["published"]
+                if published and run.is_edited:
+                    fields.append("result_json")
+                run.save(update_fields=fields)
+        except IntegrityError as exc:
+            constraint = getattr(getattr(exc.__cause__, "diag", None), "constraint_name", None)
+            if constraint != "uq_timetable_runs_published" and (
+                "UNIQUE constraint failed: timetable_runs.published" not in str(exc)
+            ):
+                raise
+            raise RunServiceError(
+                "Another timetable was published concurrently. Try again."
+            ) from exc
         return run
 
     def delete(self, run_id: str) -> None:

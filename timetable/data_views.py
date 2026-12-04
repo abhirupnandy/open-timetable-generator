@@ -85,7 +85,7 @@ def summary(request):
     assignments = scope_queryset(TeachingAssignment.objects.all(), user, "course__school_id")
     subjects = Subject.objects.all()
     if school_ids is not None:
-        subjects = subjects.filter(id__in=assignments.values("subject_id"))
+        subjects = subjects.filter(Q(school_id__in=school_ids) | Q(school_id__isnull=True))
     result = {
         "schools": schools.count(),
         "courses": scope_queryset(Course.objects.all(), user).count(),
@@ -117,7 +117,7 @@ def import_data(request):
         return error
     if request.method != "POST":
         return JsonResponse({"detail": "Method not allowed"}, status=405)
-    data = request.body
+    data = request.read(MAX_UPLOAD_BYTES + 1)
     if not data:
         return JsonResponse({"detail": "Upload an .xlsx file as the request body"}, status=400)
     if len(data) > MAX_UPLOAD_BYTES:

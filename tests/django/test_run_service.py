@@ -50,10 +50,14 @@ def test_worker_stability_and_manual_room_edits(django_database, tmp_path):
     previous.write_text(
         f"Session ID,Day,Start Period,Room\nassignment:{assignment.id}:session:1,TUESDAY,1,ONLINE\n"
     )
-    config = TimetableConfig.model_validate({
-        "soft": {"stability_vs_previous": {"enabled": True, "previous_timetable": str(previous)}},
-        "solver": {"max_time_seconds": 5},
-    })
+    config = TimetableConfig.model_validate(
+        {
+            "soft": {
+                "stability_vs_previous": {"enabled": True, "previous_timetable": str(previous)}
+            },
+            "solver": {"max_time_seconds": 5},
+        }
+    )
     source = TimetableRun.objects.create(
         id="source",
         status="running",
@@ -72,6 +76,7 @@ def test_worker_stability_and_manual_room_edits(django_database, tmp_path):
     )
 
     entry = source.result_json["entries"][0]
+    assert entry["school_code"] == assignment.course.school.code
     edit = {
         "session_id": entry["session_id"],
         "day": entry["day"],
@@ -96,3 +101,58 @@ def test_worker_stability_and_manual_room_edits(django_database, tmp_path):
         )
         with pytest.raises(RunServiceError, match="Only a succeeded run"):
             service.publish(invalid.id)
+
+
+def test_cancellation_during_exports_prevents_success(django_database, tmp_path, monkeypatch):
+    assert import_workbook_django(workbook_bytes(build_workbook(examples=True))).ok
+    assignment = TeachingAssignment.objects.filter(mode="IN_PERSON").first()
+    TeachingAssignment.objects.exclude(id=assignment.id).update(is_active=False)
+    run = TimetableRun.objects.create(
+        id="cancelled",
+        status="running",
+        stage="queued",
+        started_at=datetime.now(UTC),
+        elapsed_seconds=0,
+        session_count=0,
+        max_time_seconds=5,
+    )
+
+    def cancel_while_exporting(*args, **kwargs):
+        TimetableRun.objects.filter(id=run.id).update(cancel_requested=True)
+
+    monkeypatch.setattr("app.django_worker.export_all", cancel_while_exporting)
+    config = TimetableConfig.model_validate({"solver": {"max_time_seconds": 5}})
+    execute_run(run.id, config, threading.Event(), tmp_path)
+
+    run.refresh_from_db()
+    assert run.status == "failed"
+    assert run.error_summary == "Run cancelled by request"
+    assert run.result_json is None
+    assert not run.files_json
+
+
+@pytest.mark.parametrize(
+    "path", ["/api/v1/timetable/runs", "/api/v1/timetable/runs/missing-worker"]
+)
+def test_polling_marks_interrupted_run_as_failed(django_database, path, monkeypatch):
+    from django.test import Client
+
+    run = TimetableRun.objects.create(
+        id="missing-worker",
+        status="running",
+        stage="solving",
+        pid=12345,
+        started_at=datetime.now(UTC),
+        elapsed_seconds=0,
+        session_count=0,
+        max_time_seconds=5,
+    )
+    admin = SimpleNamespace(role="ADMIN", school_id=None)
+    monkeypatch.setattr("timetable.views._token_user", lambda request: admin)
+    monkeypatch.setattr(DjangoRunService, "_pid_alive", staticmethod(lambda pid: False))
+
+    response = Client().get(path)
+    assert response.status_code == 200
+    run.refresh_from_db()
+    assert run.status == "failed"
+    assert run.finished_at is not None

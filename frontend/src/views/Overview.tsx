@@ -38,18 +38,18 @@ export function Overview() {
     {
       done: hasData,
       title: "Review constraints",
-      text: config.data ? `${softOn} soft constraints enabled. Edit weights, modes and the calendar.` : "",
+      text: config.data ? `${softOn} soft constraints enabled.` : "",
       link: "/constraints",
-      action: "Edit constraints",
+      action: isGlobalAdmin ? "Edit constraints" : "View constraints",
     },
     {
       done: Boolean(succeeded),
-      title: "Generate the timetable",
+      title: isGlobalAdmin ? "Generate the timetable" : "Review timetable runs",
       text: latest
         ? `Latest run ${latest.status} ${formatDateTime(latest.started_at)}.`
-        : "Run the CP-SAT solver on the imported data.",
-      link: "/generate",
-      action: "Generate",
+        : isGlobalAdmin ? "Run the CP-SAT solver on the imported data." : "No runs yet.",
+      link: isGlobalAdmin ? "/generate" : "/runs",
+      action: isGlobalAdmin ? "Generate" : "Run history",
     },
     {
       done: Boolean(succeeded),
@@ -64,8 +64,8 @@ export function Overview() {
     <Page
       title="Overview"
       actions={
-        <Link className="button primary" to={hasData || !isGlobalAdmin ? "/generate" : "/import"}>
-          {hasData || !isGlobalAdmin ? "Generate timetable" : "Import data"}
+        <Link className="button primary" to={!isGlobalAdmin ? "/timetable" : hasData ? "/generate" : "/import"}>
+          {!isGlobalAdmin ? "Open timetable" : hasData ? "Generate timetable" : "Import data"}
         </Link>
       }
     >

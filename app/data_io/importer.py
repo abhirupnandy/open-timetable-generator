@@ -172,6 +172,7 @@ def parse_workbook(data: bytes) -> tuple[dict[str, list[tuple[int, Record]]], li
 
     parsed: dict[str, list[tuple[int, Record]]] = {}
     sheet_lookup = {name.strip().lower(): name for name in workbook.sheetnames}
+    legacy_subjects = False
 
     for spec in SHEETS:
         actual = sheet_lookup.get(spec.name.lower())
@@ -201,6 +202,8 @@ def parse_workbook(data: bytes) -> tuple[dict[str, list[tuple[int, Record]]], li
                     positions["faculty_employee_id"] = positions[alias]
                     break
 
+        if spec.name == "Subjects":
+            legacy_subjects = "school_code" not in positions
         missing = [column.name for column in spec.columns if column.name not in positions]
         required_missing = [name for name in missing if spec.column(name).required]
         if required_missing:
@@ -231,6 +234,18 @@ def parse_workbook(data: bytes) -> tuple[dict[str, list[tuple[int, Record]]], li
         parsed[spec.name] = records
 
     workbook.close()
+    if legacy_subjects:
+        courses = {row["code"]: row["school_code"] for _, row in parsed.get("Courses", [])}
+        groups = {row["code"]: row["course_code"] for _, row in parsed.get("Groups", [])}
+        subject_schools = defaultdict(set)
+        for _, row in parsed.get("Assignments", []):
+            school = courses.get(groups.get(row["group_code"]))
+            if school:
+                subject_schools[row["subject_code"]].add(school)
+        for _, row in parsed["Subjects"]:
+            schools = subject_schools[row["code"]]
+            if len(schools) == 1:
+                row["school_code"] = next(iter(schools))
     return parsed, issues
 
 
@@ -373,6 +388,20 @@ def validate(parsed: dict[str, list[tuple[int, Record]]]) -> list[ImportIssue]:
                     f"required when mode is {record.get('mode')}",
                 )
             )
+
+    course_schools = {row["code"]: row["school_code"] for _, row in parsed["Courses"]}
+    subject_schools = {
+        row["code"]: row.get("school_code") for _, row in parsed["Subjects"]
+    }
+    for row_number, row in parsed["Assignments"]:
+        group = groups.get(row.get("group_code"))
+        subject_school = subject_schools.get(row.get("subject_code"))
+        course_school = course_schools.get(group[1]["course_code"]) if group else None
+        if course_school and subject_school and subject_school != course_school:
+            issues.append(ImportIssue(
+                "Assignments", row_number, "subject_code",
+                "The subject must be shared or belong to the group's school",
+            ))
 
     # Unavailability references depend on resource_type.
     for row_number, record in parsed["Unavailability"]:
@@ -610,6 +639,7 @@ def _replace_all(db: Session, parsed: dict[str, list[tuple[int, Record]]]) -> di
             code=record["code"],
             name=record["name"],
             subject_type=SubjectType(record["subject_type"]),
+            school_id=schools[record["school_code"]].id if record.get("school_code") else None,
             is_active=record["is_active"],
             **stamp,
         )

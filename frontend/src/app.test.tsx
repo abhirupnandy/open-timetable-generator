@@ -3,6 +3,7 @@ import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import {
+  adminUser,
   config,
   configSchema,
   facultyUser,
@@ -345,6 +346,20 @@ describe("import page", () => {
 });
 
 describe("run history", () => {
+  it("lets school administrators view runs without institution-wide run controls", async () => {
+    mockApi({
+      "GET /auth/me": { ...adminUser, school_id: 1 },
+      "GET /timetable/runs": [runSummary],
+    });
+    renderApp("/runs");
+
+    expect(await screen.findByRole("button", { name: "Show" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Publish" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Delete run run1" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: "Generate" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: "User accounts" })).not.toBeInTheDocument();
+  });
+
   it("shows why a run failed with details and log", async () => {
     mockApi({
       "GET /timetable/runs": [{ ...failedRun }, runSummary],

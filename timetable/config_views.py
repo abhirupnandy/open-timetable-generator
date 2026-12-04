@@ -5,6 +5,7 @@ import json
 from django.http import JsonResponse
 from django.views.decorators.csrf import csrf_exempt
 
+from accounts.scope import user_school_ids
 from app.core.timetable_config import ConfigStore, TimetableConfig, TimetableConfigError
 from records.views import _staff
 
@@ -20,13 +21,17 @@ def _payload(config: TimetableConfig) -> dict:
 
 
 def config(request):
-    _, error = _staff(request)
+    user, error = _staff(request)
     if error:
         return error
     if request.method == "GET":
         return JsonResponse(_payload(_store.load()))
     if request.method != "PUT":
         return JsonResponse({"detail": "Method not allowed"}, status=405)
+    if user_school_ids(user) is not None:
+        return JsonResponse(
+            {"detail": "Only the global administrator can change constraints"}, status=403
+        )
     try:
         parsed = TimetableConfig.model_validate(json.loads(request.body or "{}"))
         saved = _store.save(parsed)
@@ -49,9 +54,13 @@ def schema(request):
 
 @csrf_exempt
 def reset(request):
-    _, error = _staff(request)
+    user, error = _staff(request)
     if error:
         return error
     if request.method != "POST":
         return JsonResponse({"detail": "Method not allowed"}, status=405)
+    if user_school_ids(user) is not None:
+        return JsonResponse(
+            {"detail": "Only the global administrator can reset constraints"}, status=403
+        )
     return JsonResponse(_payload(_store.reset()))

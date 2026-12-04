@@ -26,7 +26,7 @@ from app.optimisation.score_report import (
     write_score_report,
 )
 from app.optimisation.solver import InfeasibleTimetableError, SolveCancelledError, solve
-from records.models import Course, Room
+from records.models import Room, School
 from timetable.models import TimetableRun
 from timetable.services import build_timetable_input_from_django, load_render_metadata_from_django
 
@@ -42,7 +42,7 @@ def _log(run_id: str, message: str) -> None:
         run.save(update_fields=["log"])
 
 
-def _payload(result, timetable_input, config, metadata) -> dict:
+def _payload(result, timetable_input, config, metadata, schools_by_course) -> dict:
     validation = validate_timetable(
         result.timetable,
         timetable_input.academic_group_parent_ids,
@@ -56,9 +56,8 @@ def _payload(result, timetable_input, config, metadata) -> dict:
         headline_metrics(result.timetable, timetable_input, config),
         assignment_balance_report(result, timetable_input, config),
     )
-    schools = dict(Course.objects.values_list("code", "school__name"))
     entries = tuple(
-        replace(entry, school=schools.get(entry.course_code) or "")
+        replace(entry, school=schools_by_course.get(entry.course_code, ("", ""))[1])
         for entry in view_entries_from_metadata(metadata, result.timetable)
     )
     codes = {i: v[0] for i, v in metadata[1].items()}
@@ -120,6 +119,7 @@ def _payload(result, timetable_input, config, metadata) -> dict:
                 "faculty_designation": e.faculty_designation,
                 "room": e.room_name,
                 "school": e.school,
+                "school_code": schools_by_course.get(e.course_code, ("", ""))[0],
             }
             for e in entries
         ],
@@ -162,6 +162,14 @@ def execute_run(run_id: str, config, cancel_event: threading.Event, output_dir: 
             config=config, previous_placements=previous,
         )
         metadata = load_render_metadata_from_django()
+        schools_by_id = {
+            school.id: (school.code, school.name) for school in School.objects.all()
+        }
+        schools_by_course = {
+            metadata[4][course_id][0]: schools_by_id[school_id]
+            for course_id, school_id in (timetable_input.course_school_ids or {}).items()
+            if course_id in metadata[4] and school_id in schools_by_id
+        }
         run_dir = Path(output_dir) / "runs" / run_id
         write_input_snapshot(timetable_input, run_dir / "input_snapshot.json")
         _update(run_id, session_count=len(timetable_input.sessions))
@@ -182,7 +190,7 @@ def execute_run(run_id: str, config, cancel_event: threading.Event, output_dir: 
             solver_status=result.status,
             total_weighted_penalty=sum(p.weighted for p in result.penalties),
         )
-        data = _payload(result, timetable_input, config, metadata)
+        data = _payload(result, timetable_input, config, metadata, schools_by_course)
         if not data["validation"]["is_valid"]:
             raise RuntimeError("The solver result failed independent validation.")
         _update(run_id, stage="exporting")
@@ -202,8 +210,11 @@ def execute_run(run_id: str, config, cancel_event: threading.Event, output_dir: 
             summary_rows=summary_sheet_rows(data["score_report"]),
         )
         files = [p.name for p in run_dir.iterdir() if p.is_file()]
-        _update(
-            run_id,
+        if cancel_event.is_set():
+            raise RuntimeError("Run cancelled by request")
+        completed = TimetableRun.objects.filter(
+            id=run_id, status="running", cancel_requested=False
+        ).update(
             status="succeeded",
             stage="done",
             result_json=data,
@@ -211,6 +222,12 @@ def execute_run(run_id: str, config, cancel_event: threading.Event, output_dir: 
             finished_at=datetime.now(UTC),
             elapsed_seconds=time.perf_counter() - started,
         )
+        if not completed:
+            if TimetableRun.objects.filter(
+                id=run_id, status="running", cancel_requested=True
+            ).exists():
+                raise RuntimeError("Run cancelled by request")
+            return
         _log(run_id, "Run completed successfully")
     except (
         PreSolveError,

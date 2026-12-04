@@ -110,7 +110,7 @@ The application does not call `Base.metadata.create_all()`; schema creation is m
 ## Run the Django application
 
 ```bash
-uv run --locked python manage.py runserver
+uv run --locked python manage.py runserver 127.0.0.1:8001
 ```
 
 The API runs on `:8001`; the Next.js web application runs on `:5090`.
@@ -123,6 +123,10 @@ Requirements: Python 3.14, `uv`, Node.js 22+, and npm.
 git clone <repository-url>
 cd open-timetable-generator
 cp .env.example .env
+# Load the local database settings for Alembic.
+set -a
+source .env
+set +a
 uv sync --locked
 uv run --locked alembic upgrade head
 cd frontend && npm ci && cd ..
@@ -168,8 +172,8 @@ uv run --locked python manage.py runserver 127.0.0.1:8001
 Open http://localhost:5090/ and follow the checklist on the Overview page:
 
 1. **Import data.** Download the blank Excel template (or the filled-in example), fill in one sheet per kind of record and upload it. The whole workbook is validated before anything is written. Every problem is listed with its sheet, row and column, and nothing changes until the file is clean. A successful import replaces all scheduling data. The global administrator manages workbook imports and exports. Imports preserve school-scoped accounts by school code and must retain the schools those accounts use.
-2. **Review constraints.** Edit the calendar, solver limits and every hard, flexible and soft constraint on the Constraints page. Changes are saved to `config/timetable.toml` and validated (unknown keys, bad periods and negative weights are rejected with a message on the field).
-3. **Generate.** Start a run with a time limit and watch it move through loading, solving, validating and exporting.
+2. **Review constraints.** The global administrator edits the calendar, solver limits and constraints on the Constraints page. Changes are saved to `config/timetable.toml` and validated (unknown keys, bad periods and negative weights are rejected with a message on the field).
+3. **Generate.** The global administrator starts a run with a time limit, monitors it, and publishes the timetable when it is ready.
 4. **View.** Browse the grids, print them, and download the CSV/Excel exports and the score report.
 
 Every record can be edited afterwards on the Edit data pages. "Current data" on the Import page exports the database in the template format, so you can edit it in Excel and re-import it.
@@ -182,15 +186,16 @@ Build Next.js, start Django/Gunicorn on `:8001`, and start Next.js on `:5090`:
 git clone <repository-url>
 cd open-timetable-generator
 cp .env.example .env
+# Set a unique DJANGO_SECRET_KEY and your allowed hosts in .env.
+set -a; source .env; set +a
 uv sync --locked
 uv run --locked alembic upgrade head
-export DJANGO_ALLOWED_HOSTS="10.14.14.27,localhost,127.0.0.1"
-cd frontend && npm run build && npm run preview
+cd frontend && npm ci && npm run build && npm run preview
 # In a second terminal from the repository root:
 ./scripts/start_production.sh
 ```
 
-The showcase site is then available at `http://10.14.14.27:5090/`; Next proxies `/api` to Django on `:8001`.
+Open `http://localhost:5090/`. Next.js proxies `/api` to Gunicorn at `http://127.0.0.1:8001`. If you change the backend address or port, set `BACKEND_URL` when building the frontend.
 
 For PostgreSQL, set `DATABASE_URL` before running the script, for example
 `postgresql://user:password@127.0.0.1:5432/timetable`. Keep the database and
@@ -206,7 +211,7 @@ origin, and set a nonzero `SECURE_HSTS_SECONDS` only after HTTPS is confirmed.
 
 ### Data workbook
 
-Sheets: Schools, Courses, Faculty, Rooms, Subjects, Groups, Assignments, plus optional Unavailability, GroupBlockedSlots, SessionLocks and RoomAllocations (rooms lent to another school). Faculty `allowed_days` takes comma-separated days (`MONDAY, WEDNESDAY` or `MON, WED`). Records refer to each other by code (school code, course code, group code, faculty employee ID, room code), never by database ID. The Instructions sheet documents every column, and enum and boolean columns have dropdowns. `samples/sample_data.xlsx` is a complete multi-school example: SOAI, SCSET, SOL and SOM, with 50 faculty (30 in SCSET), 100 rooms, 100 subjects and 100 active assignments. After importing, create one global administrator and one school-scoped coordinator per school with `create_account`; school-scoped accounts are restricted to their school while the global administrator can manage all schools and shared-room allocations.
+Sheets: Schools, Courses, Faculty, Rooms, Subjects, Groups, Assignments, plus optional Unavailability, GroupBlockedSlots, SessionLocks and RoomAllocations (rooms lent to another school). Subjects with a `school_code` belong to that school. A blank `school_code` makes a subject shared. Faculty `allowed_days` takes comma-separated days (`MONDAY, WEDNESDAY` or `MON, WED`). Records refer to each other by code (school code, course code, group code, faculty employee ID, room code), never by database ID. The Instructions sheet documents every column, and enum and boolean columns have dropdowns. `samples/sample_data.xlsx` is a complete multi-school example: SOAI, SCSET, SOL and SOM, with 50 faculty (30 in SCSET), 100 rooms, 100 subjects and 100 active assignments. After importing, create one global administrator and one school-scoped coordinator per school with `create_account`; school-scoped accounts are restricted to their school while the global administrator can manage all schools and shared-room allocations.
 
 The same operations are available from the command line:
 
@@ -226,7 +231,7 @@ Every run is stored in the `timetable_runs` table with its status, stage, progre
 - Time limit reached without a solution.
 - Unexpected errors: the traceback is kept.
 
-CSV and Excel downloads are built on request from the stored run result. School administrators and coordinators get their own school's sessions. Faculty get their own sessions from the published timetable. The global administrator gets every school, with a School column to filter on. The score report and input snapshot are for global administrators only.
+CSV and Excel downloads are built on request from the stored run result. School administrators and coordinators get sessions for the school recorded in the run, even if the course later moves to another school. Older entries use the recorded school name when a school code is unavailable. Entries without a recorded school are visible only to the global administrator. Faculty get their own sessions from the published timetable. The global administrator gets every school, with a School column to filter on. The score report and input snapshot are for global administrators only.
 
 The Run history page lists all runs and can filter to failures. Runs interrupted by a server restart are marked failed. Server-side logs go to the console and `output/logs/app.log`.
 
@@ -262,7 +267,7 @@ Pages:
 - **Timetable**: days x periods grid per group (including parent and batch sessions), faculty member or room, with lunch and blocked slots marked. The grid is print-friendly.
 - **Constraints**: edit `config/timetable.toml` (calendar, solver, optional hard, flexible and soft constraints). The form is generated from the config's JSON schema, and you can save, discard or reset to defaults.
 
-Solving runs in an isolated worker process through `POST /api/v1/timetable/runs`, and the UI polls `GET /api/v1/timetable/runs/{id}`. Live elapsed time is updated every second. Only one run can be active at a time. Runs are stored in the database, and their export files go to `output/runs/<id>/`.
+Solving runs in an isolated worker process through `POST /api/v1/timetable/runs`, and the UI polls `GET /api/v1/timetable/runs/{id}`. Live elapsed time is updated every second. Only one run can be active and one timetable can be published at a time. Runs are stored in the database, and their export files go to `output/runs/<id>/`.
 
 If a page stays on "Loading" or shows "returned text/html instead of JSON" in dev mode, make sure Django is running on :8001 and restart `npm run dev`. `npm run build` only creates the bundle; use `npm run dev` for hot reload or `npm run preview` after a production build. Set `BACKEND_URL` if Django uses another port.
 

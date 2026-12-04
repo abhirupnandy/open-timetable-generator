@@ -137,6 +137,9 @@ SHEETS: tuple[Sheet, ...] = (
             Column("name", required=True, max_length=150),
             Column("subject_type", "enum", required=True, choices=_enum(SubjectType)),
             ACTIVE,
+            Column(
+                "school_code", "ref", ref_sheet="Schools", description="Blank for a shared subject"
+            ),
         ),
         keys=("code",),
     ),

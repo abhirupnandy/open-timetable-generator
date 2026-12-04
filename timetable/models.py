@@ -31,6 +31,10 @@ class TimetableRun(models.Model):
                 fields=["status"], condition=models.Q(status="running"),
                 name="uq_timetable_runs_running",
             ),
+            models.UniqueConstraint(
+                fields=["published"], condition=models.Q(published=True),
+                name="uq_timetable_runs_published",
+            ),
         ]
         ordering = ["-started_at"]
 

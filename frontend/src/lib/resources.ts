@@ -162,6 +162,7 @@ export const RESOURCES: Record<ResourceKey, Resource> = {
       { name: "code", type: "text", required: true },
       { name: "name", type: "text", required: true },
       { name: "subject_type", type: "enum", required: true },
+      { name: "school_id", label: "Owning school", type: "ref", ref: "schools", nullable: true },
       active,
     ],
     columns: ["code", "name", "subject_type", "is_active"],

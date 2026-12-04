@@ -98,8 +98,8 @@ function ResourceTable({ resource }: { resource: Resource }) {
   const toggleSort = (column: number) =>
     setSort((current) => ({ column, desc: current?.column === column ? !current.desc : false }));
 
-  const canCreate = resource.key !== "schools" || isGlobalAdmin;
-  const actions = canCreate ? (
+  const canManage = isGlobalAdmin || !["schools", "rooms"].includes(resource.key);
+  const actions = canManage ? (
     <button className="button primary" onClick={() => setEditing(null)}>
       Add {resource.singular}
     </button>
@@ -153,7 +153,7 @@ function ResourceTable({ resource }: { resource: Resource }) {
                         </th>
                       );
                     })}
-                    <th />
+                    {canManage && <th />}
                   </tr>
                 </thead>
                 <tbody>
@@ -164,19 +164,25 @@ function ResourceTable({ resource }: { resource: Resource }) {
                           {value === "" ? <span className="muted">—</span> : value}
                         </td>
                       ))}
-                      <td className="actions">
-                        <button className="button small" onClick={() => setEditing(row)}>
-                          Edit
-                        </button>{" "}
-                        <button className="button small danger" onClick={() => setDeleting(row)}>
-                          Delete
-                        </button>
-                      </td>
+                      {canManage && (
+                        <td className="actions">
+                          {(resource.key !== "subjects" || isGlobalAdmin || row.school_id != null) && (
+                            <>
+                              <button className="button small" onClick={() => setEditing(row)}>
+                                Edit
+                              </button>{" "}
+                              <button className="button small danger" onClick={() => setDeleting(row)}>
+                                Delete
+                              </button>
+                            </>
+                          )}
+                        </td>
+                      )}
                     </tr>
                   ))}
                   {!visible.length && (
                     <tr>
-                      <td colSpan={resource.columns.length + 1} className="empty">
+                      <td colSpan={resource.columns.length + Number(canManage)} className="empty">
                         No matches.
                       </td>
                     </tr>

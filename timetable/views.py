@@ -38,10 +38,15 @@ class SessionEditPayload(BaseModel):
     faculty_code: str | None = None
 
 
-def _auth(request, *, staff=False):
+def _auth(request, *, staff=False, global_admin=False):
     user = _token_user(request)
     if user is None:
         return None, JsonResponse({"detail": "Sign in to continue"}, status=401)
+    if global_admin and user_school_ids(user) is not None:
+        return None, JsonResponse(
+            {"detail": "Only the global administrator can manage institution-wide runs"},
+            status=403,
+        )
     if staff and user.role not in {"ADMIN", "COORDINATOR"}:
         return None, JsonResponse(
             {"detail": "Only administrators and coordinators can do this"}, status=403
@@ -110,6 +115,8 @@ def runs(request):
     user, error = _auth(request)
     if error:
         return error
+    if user.role in {"ADMIN", "COORDINATOR"}:
+        DjangoRunService.recover_interrupted_runs()
     queryset = _visible_runs(user)
     status_filter = request.GET.get("status_filter")
     if status_filter and user.role in {"ADMIN", "COORDINATOR"}:
@@ -119,17 +126,13 @@ def runs(request):
 
 @csrf_exempt
 def run_detail(request, run_id: str):
-    user, error = _auth(request)
+    user, error = _auth(request, global_admin=request.method == "DELETE")
     if error:
         return error
     run = _visible_runs(user).filter(id=run_id).first()
     if run is None:
         return JsonResponse({"detail": "Run not found"}, status=404)
     if request.method == "DELETE":
-        if user.role not in {"ADMIN", "COORDINATOR"}:
-            return JsonResponse(
-                {"detail": "Only administrators and coordinators can do this"}, status=403
-            )
         if run.status == "running":
             return JsonResponse({"detail": "A running run cannot be deleted"}, status=409)
         try:
@@ -139,6 +142,9 @@ def run_detail(request, run_id: str):
         return HttpResponse(status=204)
     if request.method != "GET":
         return JsonResponse({"detail": "Method not allowed"}, status=405)
+    if run.status == "running":
+        DjangoRunService.recover_interrupted_runs(run_id)
+        run.refresh_from_db()
     return JsonResponse(_detail_payload(run, user))
 
 
@@ -287,7 +293,7 @@ def room_availability(request):
 
 @csrf_exempt
 def start_run(request):
-    user, error = _auth(request, staff=True)
+    user, error = _auth(request, global_admin=True)
     if error:
         return error
     if request.method != "POST":
@@ -324,7 +330,7 @@ def start_run(request):
 
 @csrf_exempt
 def cancel_run(request, run_id: str):
-    user, error = _auth(request, staff=True)
+    user, error = _auth(request, global_admin=True)
     if error:
         return error
     if request.method != "POST":
@@ -338,7 +344,7 @@ def cancel_run(request, run_id: str):
 
 @csrf_exempt
 def publish_run(request, run_id: str, publish: bool):
-    user, error = _auth(request, staff=True)
+    user, error = _auth(request, global_admin=True)
     if error:
         return error
     if request.method != "POST":

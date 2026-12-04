@@ -117,6 +117,7 @@ def import_workbook_django(data: bytes) -> ImportResult:
             subjects = {
                 row["code"]: Subject.objects.create(
                     code=row["code"], name=row["name"], subject_type=row["subject_type"],
+                    school=schools.get(row.get("school_code")),
                     is_active=row["is_active"], created_at=now, updated_at=now,
                 )
                 for row in records("Subjects")
@@ -255,6 +256,7 @@ def export_rows_django() -> dict[str, list[dict[str, object]]]:
                 "code": item.code,
                 "name": item.name,
                 "subject_type": item.subject_type,
+                "school_code": school_code.get(item.school_id),
                 "is_active": item.is_active,
             }
             for item in subjects

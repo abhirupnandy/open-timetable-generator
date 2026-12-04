@@ -31,7 +31,7 @@ COLUMNS = {
         "is_active",
     ),
     "Rooms": ("code", "name", "room_type", "capacity", "school_code", "is_shared", "is_active"),
-    "Subjects": ("code", "name", "subject_type", "is_active"),
+    "Subjects": ("code", "name", "subject_type", "is_active", "school_code"),
     "Groups": (
         "code",
         "name",
@@ -140,7 +140,7 @@ def main() -> None:
         school = schools[i // 25][0]
         number = i % 25 + 1
         typ = subject_types[i % len(subject_types)]
-        row(ws, [f"{school}-SUB{number:02d}", f"{school} Subject {number:02d}", typ, True])
+        row(ws, [f"{school}-SUB{number:02d}", f"{school} Subject {number:02d}", typ, True, school])
 
     ws = "Groups"
     for code, _, _school in courses:

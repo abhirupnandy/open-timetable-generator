@@ -10,7 +10,7 @@ fi
 
 export DJANGO_SETTINGS_MODULE="${DJANGO_SETTINGS_MODULE:-django_project.settings}"
 export DJANGO_ALLOWED_HOSTS="${DJANGO_ALLOWED_HOSTS:-localhost,127.0.0.1}"
-export PORT="${PORT:-5090}"
+export PORT="${PORT:-8001}"
 
 uv run --locked python manage.py check
 uv run --locked python manage.py verify_schema

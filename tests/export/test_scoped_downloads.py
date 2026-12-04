@@ -11,7 +11,7 @@ os.environ.setdefault("DJANGO_SETTINGS_MODULE", "django_project.settings")
 django = pytest.importorskip("django")
 django.setup()
 
-from timetable.exports import EXPORT_FILES, limit_to_courses, render_export  # noqa: E402
+from timetable.exports import EXPORT_FILES, filter_result_entries, render_export  # noqa: E402
 
 
 def _entry(session_id, course, group, school, faculty, day="MONDAY", start=1):
@@ -59,8 +59,8 @@ def _rows(content: bytes, sheet: str) -> list[tuple]:
     return [row for row in worksheet.iter_rows(min_row=4, values_only=True) if any(row)]
 
 
-def test_limit_to_courses_keeps_only_the_school():
-    scoped = limit_to_courses(RESULT, {"CSE"})
+def test_filter_result_entries_keeps_only_the_school():
+    scoped = filter_result_entries(RESULT, lambda entry: entry["course_code"] == "CSE")
 
     assert [entry["session_id"] for entry in scoped["entries"]] == ["s1", "s2"]
     assert scoped["group_parents"] == {"CSE-Y1": None, "CSE-Y1-B1": "CSE-Y1"}
@@ -82,7 +82,7 @@ def test_global_master_workbook_has_school_column_and_every_school():
 
 
 def test_scoped_downloads_contain_no_other_school():
-    scoped = limit_to_courses(RESULT, {"CSE"})
+    scoped = filter_result_entries(RESULT, lambda entry: entry["course_code"] == "CSE")
 
     for name in EXPORT_FILES:
         content = render_export(name, scoped)
@@ -103,3 +103,16 @@ def test_scoped_downloads_contain_no_other_school():
 def test_unknown_export_is_rejected():
     with pytest.raises(ValueError):
         render_export("../../etc/passwd", RESULT)
+
+
+def test_filtered_grid_retains_intermediate_group_without_sessions():
+    from app.export.layout import related_codes
+
+    result = {
+        "entries": [{"group_code": "year"}, {"group_code": "batch"}],
+        "group_parents": {"year": None, "section": "year", "batch": "section"},
+        "calendar": {"group_blocked_slots": [{"group_code": "section"}]},
+    }
+    scoped = filter_result_entries(result, lambda entry: True)
+    assert related_codes("batch", scoped["group_parents"]) == {"year", "section", "batch"}
+    assert scoped["calendar"]["group_blocked_slots"] == [{"group_code": "section"}]

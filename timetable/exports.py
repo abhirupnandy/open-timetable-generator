@@ -14,7 +14,7 @@ the result gives them the same downloads.
 
 from __future__ import annotations
 
-from collections.abc import Mapping
+from collections.abc import Callable, Mapping
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
@@ -28,7 +28,7 @@ from app.export.excel_export import (
 )
 from app.export.layout import calendar_from_payload, entries_from_payload
 from app.optimisation.score_report import summary_sheet_rows
-from records.models import Course, Faculty
+from records.models import Course, Faculty, School
 
 # Downloads rebuilt per user, in the order the UI lists them.
 EXPORT_FILES = (
@@ -78,42 +78,46 @@ def scoped_result(user, result: Mapping) -> dict:
     and the score report (whole-institution penalties) is dropped.
     """
 
-    result = with_school_names(result)
     school_ids = user_school_ids(user)
     if school_ids is None:
-        return result
+        return with_school_names(result)
 
-    own_courses = set(
-        Course.objects.filter(school_id__in=school_ids).values_list("code", flat=True)
-    )
+    schools = dict(School.objects.filter(id__in=school_ids).values_list("code", "name"))
+    school_names = set(schools.values())
+    faculty_code = None
     if user.role == "FACULTY":
-        member = Faculty.objects.filter(
-            employee_id=user.faculty_employee_id, is_active=True
-        ).first()
-        entries = [
-            entry
-            for entry in result.get("entries") or []
-            if member is not None and entry.get("faculty_code") == member.employee_id
-        ]
-        result = {**result, "entries": entries, "scope": "faculty"}
-    return limit_to_courses(result, own_courses)
+        faculty_code = (
+            Faculty.objects.filter(employee_id=user.faculty_employee_id, is_active=True)
+            .values_list("employee_id", flat=True)
+            .first()
+        )
+        result = {**result, "scope": "faculty"}
+
+    def visible(entry):
+        school_code = entry.get("school_code")
+        in_school = school_code in schools if school_code else entry.get("school") in school_names
+        return in_school and (
+            user.role != "FACULTY"
+            or (faculty_code is not None and entry.get("faculty_code") == faculty_code)
+        )
+
+    return filter_result_entries(result, visible)
 
 
-def limit_to_courses(result: Mapping, course_codes: set[str]) -> dict:
-    """Keep only sessions of ``course_codes``; drop the score report."""
-
-    entries = [
-        entry for entry in result.get("entries") or [] if entry.get("course_code") in course_codes
-    ]
+def filter_result_entries(result: Mapping, visible: Callable[[dict], bool]) -> dict:
+    """Keep visible sessions and metadata used by their timetable grids."""
+    entries = [entry for entry in result.get("entries") or [] if visible(entry)]
+    group_parents = result.get("group_parents") or {}
     groups = {entry["group_code"] for entry in entries}
-    parents = {
-        code: parent
-        for code, parent in (result.get("group_parents") or {}).items()
-        if code in groups
-    }
-    # Keep parent/batch links inside the school so grids still show what
-    # each group's students attend.
-    groups |= {parent for parent in parents.values() if parent}
+    parents = {}
+    for code in tuple(groups):
+        while code in group_parents and code not in parents:
+            parent = group_parents[code]
+            parents[code] = parent
+            if parent is None:
+                break
+            groups.add(parent)
+            code = parent
     calendar = dict(result.get("calendar") or {})
     calendar["group_blocked_slots"] = [
         block

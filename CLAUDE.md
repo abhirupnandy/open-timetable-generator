@@ -68,8 +68,8 @@ Other entry points: `uv run python -m app.run_timetable [--config my.toml --outp
 
 - Custom token/cookie auth in `accounts/` (not Django sessions). `django_project/middleware.py` bypasses CSRF for `/api/v1/*`.
 - Roles include `ADMIN` and `FACULTY`. An `ADMIN` with `school_id = NULL` is **global**. A user with a `school_id` is school-scoped, and faculty users are scoped through their faculty record.
-- Use the helpers in `accounts/scope.py` (`user_school_ids`, `scope_queryset`, `room_scope_queryset`) for every list/detail endpoint. Rooms are visible to a school when they are its own, `is_shared`, or allocated through `RoomAllocation`. Only global admins manage schools, rooms, allocations and accounts.
-- Run results are stored globally. `timetable/views.py` filters run payloads and PDFs with `_school_result`. CSV/Excel downloads are rebuilt per request by `timetable/exports.py` (`scoped_result` + `render_export`): school accounts get only their school's courses, and global admins get everything with a School column. `score_report.json` and `input_snapshot.json` are global-admin only. Keep any new run-output endpoint scoped the same way.
+- Use the helpers in `accounts/scope.py` (`user_school_ids`, `scope_queryset`, `room_scope_queryset`) for every list/detail endpoint. Rooms are visible to a school when they are its own, `is_shared`, or allocated through `RoomAllocation`. Only global admins manage schools, rooms, allocations, accounts, and institution-wide run controls and constraint settings.
+- Run results are stored globally. `timetable/views.py` filters run payloads and PDFs with `scoped_result` using the school recorded with each session. CSV/Excel downloads are rebuilt per request by `timetable/exports.py` (`scoped_result` + `render_export`): school accounts get only their school's courses, and global admins get everything with a School column. `score_report.json` and `input_snapshot.json` are global-admin only. Keep any new run-output endpoint scoped the same way.
 
 ### Data import (`app/data_io/`)
 

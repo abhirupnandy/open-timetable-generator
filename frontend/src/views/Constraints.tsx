@@ -8,6 +8,7 @@ import { SchemaField } from "../components/SchemaField";
 import { ErrorBox, Loading } from "../components/States";
 import { useToast } from "../components/Toasts";
 import { ApiError, api } from "../lib/api";
+import { useAuth } from "../lib/auth";
 import { CONSTRAINT_INFO } from "../lib/constraintInfo";
 import { useConfig } from "../lib/hooks";
 import { label, pathKey, resolve, setIn, type Path } from "../lib/schema";
@@ -40,6 +41,7 @@ function parseErrors(error: unknown): ErrorItem[] {
 }
 
 export function Constraints() {
+  const { isGlobalAdmin } = useAuth();
   const config = useConfig();
   const schema = useQuery({ queryKey: ["config-schema"], queryFn: api.configSchema, staleTime: Infinity });
   const queryClient = useQueryClient();
@@ -111,10 +113,12 @@ export function Constraints() {
   );
 
   return (
-    <Page title="Constraints" actions={actions}>
+    <Page title="Constraints" actions={isGlobalAdmin ? actions : undefined}>
       <div className="card">
         <p className="muted" style={{ margin: 0 }}>
-          Changes are saved to <span className="mono">config/timetable.toml</span> and apply to the next run. Always
+          {isGlobalAdmin
+            ? <>Changes are saved to <span className="mono">config/timetable.toml</span> and apply to the next run.</>
+            : "The global administrator manages these constraints."} Always
           on (not configurable): each session placed once; no faculty, student or room overlap; session fits in the
           day; room type, capacity and online/in-person rules.
         </p>
@@ -148,34 +152,36 @@ export function Constraints() {
         ))}
       </div>
 
-      {tab === "calendar" || tab === "solver" ? (
-        <div className="card">
-          <SchemaField
-            schema={sectionSchema}
-            root={root}
-            value={draft[tab]}
-            path={[tab]}
-            onChange={change}
-            errors={errorMap}
-            name=""
-          />
-        </div>
-      ) : (
-        <div className="constraint-list">
-          {Object.entries(sectionSchema.properties ?? {}).map(([key, child]) => (
-            <ConstraintCard
-              key={key}
-              name={key}
-              schema={resolve(child, root).schema}
+      <fieldset className="schema-object compact" disabled={!isGlobalAdmin}>
+        {tab === "calendar" || tab === "solver" ? (
+          <div className="card">
+            <SchemaField
+              schema={sectionSchema}
               root={root}
-              value={(draft[tab] as Record<string, Record<string, unknown>>)[key]}
-              path={[tab, key]}
+              value={draft[tab]}
+              path={[tab]}
               onChange={change}
               errors={errorMap}
+              name=""
             />
-          ))}
-        </div>
-      )}
+          </div>
+        ) : (
+          <div className="constraint-list">
+            {Object.entries(sectionSchema.properties ?? {}).map(([key, child]) => (
+              <ConstraintCard
+                key={key}
+                name={key}
+                schema={resolve(child, root).schema}
+                root={root}
+                value={(draft[tab] as Record<string, Record<string, unknown>>)[key]}
+                path={[tab, key]}
+                onChange={change}
+                errors={errorMap}
+              />
+            ))}
+          </div>
+        )}
+      </fieldset>
 
       {dirty && (
         <div className="save-bar" role="status">

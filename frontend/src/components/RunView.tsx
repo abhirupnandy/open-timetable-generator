@@ -68,6 +68,7 @@ export function RunPanel({ runId }: { runId: string }) {
 }
 
 function RunProgress({ run }: { run: RunDetail }) {
+  const { isGlobalAdmin } = useAuth();
   const queryClient = useQueryClient();
   const toast = useToast();
   const percent = run.max_time_seconds > 0 ? Math.min(100, (run.elapsed_seconds / run.max_time_seconds) * 100) : 0;
@@ -92,14 +93,16 @@ function RunProgress({ run }: { run: RunDetail }) {
         <h2>{run.stage === "queued" ? "Run details" : "Generating timetable"}{run.session_count ? ` · ${run.session_count} sessions` : ""}</h2>
         <div>
             <Badge>{run.cancel_requested || cancelRequested ? "cancelling" : humanize(run.stage)}</Badge>{" "}
-          <button
-            type="button"
-            className="button"
-            disabled={cancel.isPending || run.cancel_requested || cancelRequested}
-            onClick={() => setConfirmCancel(true)}
-          >
-            Cancel
-          </button>
+          {isGlobalAdmin && (
+            <button
+              type="button"
+              className="button"
+              disabled={cancel.isPending || run.cancel_requested || cancelRequested}
+              onClick={() => setConfirmCancel(true)}
+            >
+              Cancel
+            </button>
+          )}
         </div>
       </div>
       <ol className="stages">
@@ -167,9 +170,7 @@ function RunFailure({ run }: { run: RunDetail }) {
           <Link className="button" to="/constraints">
             Edit constraints
           </Link>
-          <Link className="button primary" to="/generate">
-            Try again
-          </Link>
+          {isGlobalAdmin && <Link className="button primary" to="/generate">Try again</Link>}
         </div>
       </div>
       {run.result && <RunResultView run={run} />}
