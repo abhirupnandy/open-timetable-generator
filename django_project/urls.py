@@ -1,10 +1,13 @@
 from django.http import JsonResponse
 from django.urls import path
+from django.views.generic.base import RedirectView
 
 from accounts import views as auth_views
 from records import views as record_views
 from timetable import config_views, data_views
 from timetable import views as timetable_views
+
+from . import docs_views
 
 
 def health(request):
@@ -13,6 +16,9 @@ def health(request):
 
 urlpatterns = [
     path("health", health, name="health"),
+    path("docs", RedirectView.as_view(pattern_name="api-docs")),
+    path("api/docs", docs_views.swagger_ui, name="api-docs"),
+    path("api/openapi.json", docs_views.schema, name="api-openapi"),
     path("api/v1/auth/status", auth_views.status, name="auth-status"),
     path("api/v1/auth/setup", auth_views.setup, name="auth-setup"),
     path("api/v1/auth/login", auth_views.login, name="auth-login"),

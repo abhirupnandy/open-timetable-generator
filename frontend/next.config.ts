@@ -7,6 +7,9 @@ const nextConfig: NextConfig = {
     // Forward the full 20 MiB workbook and let Django reject oversized uploads.
     proxyClientMaxBodySize: "21mb",
   },
+  async redirects() {
+    return [{ source: "/docs", destination: "/api/docs", permanent: false }];
+  },
   async rewrites() {
     return [{ source: "/api/:path*", destination: `${backend}/api/:path*` }];
   },

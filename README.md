@@ -303,6 +303,11 @@ Student populations follow the group hierarchy: a session for a group is attende
 
 ## API endpoints
 
+Open [API docs](http://localhost:5090/api/docs) from the sidebar to browse the API and
+try requests in Swagger UI. It uses your existing browser session, or you can sign
+in with `POST /auth/login` in the docs. Download the [OpenAPI schema](http://localhost:5090/api/openapi.json)
+for clients and other tooling.
+
 All CRUD endpoints are under `/api/v1`:
 
 - `/schools`

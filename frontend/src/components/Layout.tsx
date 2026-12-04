@@ -142,7 +142,7 @@ export function Layout({ children }: { children: ReactNode }) {
           <div className="sidebar-foot">
             <UserBox />
             {isStaff && (
-              <a href="/docs" target="_blank" rel="noopener noreferrer">
+              <a href="/api/docs" target="_blank" rel="noopener noreferrer">
                 API docs
               </a>
             )}

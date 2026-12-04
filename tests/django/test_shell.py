@@ -1,4 +1,5 @@
 import os
+import re
 from unittest.mock import patch
 
 import pytest
@@ -10,6 +11,7 @@ django.setup()
 
 from django.test import Client  # noqa: E402
 
+from django_project.urls import urlpatterns  # noqa: E402
 from records.models import (  # noqa: E402
     AcademicGroup,
     Course,
@@ -22,6 +24,7 @@ from records.models import (  # noqa: E402
     TeachingAssignment,
     Unavailability,
 )
+from records.views import READ_MODELS  # noqa: E402
 from timetable import views as timetable_views  # noqa: E402
 from timetable.models import TimetableRun  # noqa: E402
 
@@ -35,6 +38,33 @@ def test_django_health_endpoint():
 def test_django_leaves_frontend_routes_to_next():
     assert Client().get("/").status_code == 404
     assert Client().get("/timetable").status_code == 404
+
+
+def test_api_docs_serve_openapi_for_all_v1_routes():
+    client = Client()
+    assert client.get("/docs").headers["Location"] == "/api/docs"
+    docs = client.get("/api/docs")
+    assert docs.status_code == 200
+    assert b"SwaggerUIBundle" in docs.content
+    assert b'data-schema-url="/api/openapi.json"' in docs.content
+
+    schema = client.get("/api/openapi.json").json()
+    assert schema["openapi"] == "3.1.0"
+    assert schema["servers"] == [{"url": "/api/v1"}]
+    expected = set()
+    for pattern in urlpatterns:
+        route = str(pattern.pattern)
+        if not route.startswith("api/v1/"):
+            continue
+        path = re.sub(r"<\w+:(\w+)>", r"{\1}", route.removeprefix("api/v1"))
+        if "{resource}" in path:
+            expected.update(path.replace("{resource}", resource) for resource in READ_MODELS)
+        else:
+            expected.add(path)
+    assert schema["paths"].keys() == expected
+    assert schema["paths"]["/auth/login"]["post"]["security"] == []
+    assert schema["components"]["securitySchemes"]["SessionCookie"]["name"] == "tt_session"
+    assert client.get("/api/v1/auth/me").status_code == 401
 
 
 def test_django_models_use_existing_table_names():
