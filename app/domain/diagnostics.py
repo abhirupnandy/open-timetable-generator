@@ -169,6 +169,11 @@ def explain_no_room(
     if not rooms:
         return "no rooms are configured"
 
+    school_id = (timetable_input.course_school_ids or {}).get(session.course_id)
+    rooms = tuple(room for room in rooms if room.is_accessible_to(school_id))
+    if not rooms:
+        return "no rooms are owned by, shared with, or allocated to the course's school"
+
     if session.required_room_type is not None:
         typed = [room for room in rooms if room.room_type.value == session.required_room_type]
 

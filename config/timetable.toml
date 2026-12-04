@@ -58,11 +58,11 @@ log_progress = false
 random_seed = "none"
 
 [hard.faculty_daily_span]
-enabled = false
+enabled = true
 max_minutes = 480
 
 [hard.faculty_weekly_cap]
-enabled = false
+enabled = true
 
 [hard.faculty_weekly_cap.hours]
 PROFESSOR = 9
@@ -80,10 +80,10 @@ ASSISTANT_PROFESSOR = "none"
 PHD_SCHOLAR = "none"
 
 [hard.locked_sessions]
-enabled = false
+enabled = true
 
 [hard.group_blocked_slots]
-enabled = false
+enabled = true
 
 [hard.role_restrictions]
 enabled = false
@@ -93,11 +93,11 @@ ASSISTANT_PROFESSOR = "none"
 PHD_SCHOLAR = ["LAB", "TUTORIAL"]
 
 [constraints.no_session_across_lunch]
-mode = "off"
+mode = "soft"
 weight = 60
 
 [constraints.faculty_max_consecutive]
-mode = "off"
+mode = "soft"
 weight = 40
 max_periods = 3
 
@@ -107,34 +107,34 @@ weight = 30
 max_periods = 4
 
 [constraints.max_subject_sessions_per_day]
-mode = "off"
+mode = "soft"
 weight = 50
 max_sessions = 2
 
 [soft.student_gaps]
-enabled = false
+enabled = true
 weight = 100
 
 [soft.student_min_free_periods]
-enabled = false
+enabled = true
 weight = 90
 min_free = 2
 
 [soft.subject_spreading]
-enabled = false
+enabled = true
 weight = 80
 
 [soft.faculty_workload_balance]
-enabled = false
+enabled = true
 weight = 70
 
 [soft.faculty_max_lectures_per_day]
-enabled = false
+enabled = true
 weight = 60
 max_lectures = 2
 
 [soft.faculty_time_preference]
-enabled = false
+enabled = true
 weight = 50
 
 [soft.faculty_time_preference.ranges]
@@ -143,7 +143,7 @@ AFTERNOON = [5, 6, 7, 8]
 EVENING = [7, 8]
 
 [soft.avoid_periods]
-enabled = false
+enabled = true
 weight = 40
 
 [[soft.avoid_periods.rules]]
@@ -159,27 +159,27 @@ subject_types = ["LAB"]
 days = "none"
 
 [soft.faculty_gaps]
-enabled = false
+enabled = true
 weight = 75
 
 [soft.room_stability]
-enabled = false
+enabled = true
 weight = 30
 
 [soft.subject_day_spacing]
-enabled = false
+enabled = true
 weight = 35
 
 [soft.group_daily_load_balance]
-enabled = false
+enabled = true
 weight = 30
 
 [soft.parallel_batch_labs]
-enabled = false
+enabled = true
 weight = 25
 
 [soft.room_size_fit]
-enabled = false
+enabled = true
 weight = 10
 waste_unit = 10
 
@@ -192,12 +192,12 @@ enabled = false
 weight = 10
 
 [soft.faculty_daily_load]
-enabled = false
+enabled = true
 weight = 30
 max_periods = 4
 
 [soft.online_at_day_edges]
-enabled = false
+enabled = true
 weight = 20
 
 [soft.faculty_preferred_day_off]

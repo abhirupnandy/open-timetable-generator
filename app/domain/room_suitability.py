@@ -14,6 +14,9 @@ def is_room_suitable(
     if session.mode == "ONLINE":
         return False
 
+    if not room.is_accessible_to((timetable_input.course_school_ids or {}).get(session.course_id)):
+        return False
+
     if session.required_room_type is not None:
         if room.room_type.value != session.required_room_type:
             return False

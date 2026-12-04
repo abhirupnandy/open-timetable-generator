@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from collections import defaultdict
 
-from sqlalchemy import select
+from sqlalchemy import select, text
 from sqlalchemy.orm import Session
 
 from app.core.timetable_config import TimetableConfig, load_timetable_config
@@ -131,12 +131,20 @@ def build_timetable_input_from_db(
         for item in db.scalars(select(SessionLock)).all()
     )
 
+    allocations = defaultdict(list)
+    for room_id, school_id in db.execute(
+        text("SELECT room_id, school_id FROM room_allocations WHERE is_active")
+    ):
+        allocations[room_id].append(school_id)
+
     scheduling_rooms = tuple(
         SchedulingRoom(
             id=room.id,
             room_type=room.room_type,
             capacity=room.capacity,
             is_shared=room.is_shared,
+            school_id=room.school_id,
+            allocated_school_ids=tuple(allocations[room.id]),
         )
         for room in rooms
     )
@@ -172,4 +180,7 @@ def build_timetable_input_from_db(
         }
         or None,
         previous_placements=previous_placements,
+        course_school_ids={
+            row.course_id: row.course.school_id for row in teaching_assignments
+        },
     )

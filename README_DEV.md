@@ -47,7 +47,7 @@ Omit `--school-id` for a global administrator. School-scoped administrators only
 
 ## Data workflow
 
-The workbook schema is defined in `app/data_io/spec.py`. The template, sample workbook, export and importer must remain aligned. Workbook import replaces scheduling data in one transaction while preserving login accounts. School scopes are cleared during replacement and can be reassigned afterwards.
+The workbook schema is defined in `app/data_io/spec.py`. The template, sample workbook, export and importer must remain aligned. Workbook import replaces scheduling data in one transaction while preserving login accounts. Account scopes follow the workbook school code. Imports must include schools with login accounts, and clearing scheduling data retains those schools.
 
 ## Checks
 
@@ -62,10 +62,10 @@ npm run build
 
 ## Room tenancy
 
-Rooms belong to a school and may be shared. Global administrators manage room allocations. School administrators can use their own, shared, or explicitly allocated rooms. Other schools can view shared/allocated room occupancy, but cannot edit another school’s room.
+Rooms belong to a school and may be shared. Global administrators manage room allocations. Both the solver and manual edits use the course school’s own, shared, or actively allocated rooms. Other schools can view shared/allocated room occupancy, but cannot edit another school’s room.
 
 ## Solver diagnostics
 
-The run page displays loading, solving, validating and exporting stages, live elapsed time, CP-SAT statistics, penalties and export links. Infeasible runs include presolve diagnostics, enabled optional hard constraints, model statistics and native CP-SAT response diagnostics.
+The database enforces one active run. The run page displays loading, solving, validating and exporting stages, live elapsed time, CP-SAT statistics, penalties and export links. Infeasible runs include presolve diagnostics, enabled optional hard constraints, model statistics and native CP-SAT response diagnostics.
 
 Keep solver changes covered by `tests/optimisation/` and `tests/domain/`. Keep Django behavior covered by `tests/django/` and frontend behavior by `frontend/src/app.test.tsx`.

@@ -35,6 +35,7 @@ def build_timetable_input(
     session_locks: tuple[SessionLock, ...] = (),
     faculty_preferred_day_off: dict[int, Day] | None = None,
     previous_placements: dict[str, PreviousPlacement] | None = None,
+    course_school_ids: dict[int, int] | None = None,
 ) -> TimetableInput:
     """Build the solver-independent timetable input from database assignments.
 
@@ -117,4 +118,5 @@ def build_timetable_input(
         session_locks=session_locks,
         faculty_preferred_day_off=faculty_preferred_day_off,
         previous_placements=previous_placements,
+        course_school_ids=course_school_ids,
     )

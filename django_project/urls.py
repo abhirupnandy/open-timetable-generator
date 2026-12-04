@@ -1,5 +1,3 @@
-from pathlib import Path
-
 from django.http import JsonResponse
 from django.urls import path
 
@@ -11,25 +9,6 @@ from timetable import views as timetable_views
 
 def health(request):
     return JsonResponse({"status": "ok"})
-
-
-FRONTEND_DIST = Path(__file__).resolve().parents[1] / "frontend" / "dist"
-
-
-def frontend(request, asset_path=""):
-    """Serve the built React app while Django owns the application server."""
-
-    requested = (FRONTEND_DIST / asset_path).resolve()
-    if asset_path and FRONTEND_DIST in requested.parents and requested.is_file():
-        from django.http import FileResponse
-
-        return FileResponse(requested.open("rb"))
-    index = FRONTEND_DIST / "index.html"
-    if index.is_file():
-        from django.http import FileResponse
-
-        return FileResponse(index.open("rb"))
-    return JsonResponse({"detail": "Frontend build not found; run npm run build"}, status=404)
 
 
 urlpatterns = [
@@ -101,6 +80,4 @@ urlpatterns = [
         record_views.resource_detail,
         name="resource-detail",
     ),
-    path("", frontend, name="frontend"),
-    path("<path:asset_path>", frontend, name="frontend-route"),
 ]

@@ -18,11 +18,11 @@ export function SessionEditModal({ entry, initial, calendar, rooms, faculty, onS
   const duration = entry.end_period - entry.start_period + 1;
   const [day, setDay] = useState(initial?.day ?? entry.day);
   const [startPeriod, setStartPeriod] = useState(initial?.start_period ?? entry.start_period);
-  const roomByName = new Map(rooms.map((item) => [item.name, item]));
-  const [roomCode, setRoomCode] = useState<string>(
-    initial?.room !== undefined
-      ? (initial.room ? (roomByName.get(initial.room)?.code ?? "") : "")
-      : (entry.room ? (roomByName.get(entry.room)?.code ?? "") : ""),
+  const roomValue = initial ? initial.room : entry.room;
+  const matchingRooms = rooms.filter((item) => item.name === roomValue);
+  const existingCode = rooms.find((item) => item.code === roomValue)?.code;
+  const [roomCode, setRoomCode] = useState(
+    existingCode ?? (matchingRooms.length === 1 ? matchingRooms[0].code : ""),
   );
   const [facultyCode, setFacultyCode] = useState<string | null>(initial?.faculty_code ?? entry.faculty_code ?? null);
 

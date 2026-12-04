@@ -4,17 +4,17 @@ import json
 from io import BytesIO
 from pathlib import Path
 
+from django.conf import settings
 from django.http import FileResponse, HttpResponse, JsonResponse
 from django.views.decorators.csrf import csrf_exempt
 from pydantic import BaseModel, Field
 
-from accounts.scope import user_school_ids
+from accounts.scope import room_scope_queryset, user_school_ids
 from accounts.views import _token_user
-from app.core.config import settings
 from app.core.timetable_config import MAX_SOLVER_TIME_SECONDS, load_timetable_config
 from app.export.layout import calendar_from_payload, entries_from_payload
 from app.export.pdf_export import timetable_pdf
-from records.models import AcademicGroup, Course, Faculty, Room, RoomAllocation
+from records.models import Faculty, Room
 
 from .exports import EXPORT_FILES, GLOBAL_ONLY_FILES, render_export, scoped_result
 from .models import TimetableRun
@@ -49,12 +49,15 @@ def _auth(request, *, staff=False):
     return user, None
 
 
-def _payload(run: TimetableRun) -> dict:
+def _payload(run: TimetableRun, user) -> dict:
     files = run.files_json or []
     if isinstance(files, str):
         files = json.loads(files)
     if run.result_json:
         files = [*EXPORT_FILES, *(name for name in files if name not in EXPORT_FILES)]
+    global_access = user_school_ids(user) is None
+    if not global_access:
+        files = [name for name in files if name in EXPORT_FILES]
     return {
         "id": run.id,
         "status": run.status,
@@ -64,9 +67,11 @@ def _payload(run: TimetableRun) -> dict:
         "elapsed_seconds": run.elapsed_seconds,
         "max_time_seconds": run.max_time_seconds,
         "session_count": run.session_count,
-        "total_weighted_penalty": run.total_weighted_penalty,
+        "total_weighted_penalty": run.total_weighted_penalty if global_access else None,
         "solver_status": run.solver_status,
-        "error": run.error_summary,
+        "error": run.error_summary
+        if global_access
+        else ("Run failed" if run.error_summary else None),
         "cancel_requested": run.cancel_requested,
         "published": run.published,
         "source_run_id": run.source_run_id,
@@ -75,40 +80,27 @@ def _payload(run: TimetableRun) -> dict:
     }
 
 
-def _school_result(user, result: dict) -> dict:
-    """Limit a stored run result to the signed-in user's school."""
-    if user.school_id is None:
-        return result
-    school_id = user.school_id
-    group_codes = set(
-        AcademicGroup.objects.filter(course__school_id=school_id).values_list("code", flat=True)
+def _visible_runs(user):
+    runs = TimetableRun.objects.all()
+    if user.role == "FACULTY":
+        runs = runs.filter(status="succeeded", published=True)
+    return runs
+
+
+def _detail_payload(run, user):
+    result = run.result_json
+    if isinstance(result, str):
+        result = json.loads(result)
+    payload = _payload(run, user)
+    global_access = user_school_ids(user) is None
+    payload.update(
+        {
+            "error_detail": run.error_detail if global_access else None,
+            "log": (run.log or "") if global_access else "",
+            "result": scoped_result(user, result) if result else None,
+        }
     )
-    course_codes = set(Course.objects.filter(school_id=school_id).values_list("code", flat=True))
-    faculty_rows = Faculty.objects.filter(school_id=school_id).values_list("employee_id", "name")
-    faculty_codes = {code for code, _ in faculty_rows}
-    faculty_names = {name for _, name in faculty_rows}
-    room_rows = Room.objects.filter(school_id=school_id).values_list("code", "name")
-    room_codes = {code for code, _ in room_rows}
-    room_names = {name for _, name in room_rows}
-    filtered = dict(result)
-    filtered["entries"] = [
-        entry
-        for entry in result.get("entries", [])
-        if (
-            entry.get("group_code") in group_codes
-            or entry.get("course_code") in course_codes
-            or entry.get("faculty_code") in faculty_codes
-            or entry.get("faculty") in faculty_names
-            or entry.get("room") in room_codes
-            or entry.get("room_name") in room_names
-        )
-    ]
-    filtered["group_parents"] = {
-        key: value
-        for key, value in (result.get("group_parents") or {}).items()
-        if key in group_codes and value in group_codes
-    }
-    return filtered
+    return payload
 
 
 @csrf_exempt
@@ -118,13 +110,11 @@ def runs(request):
     user, error = _auth(request)
     if error:
         return error
-    queryset = TimetableRun.objects.all()
-    if user.role == "FACULTY":
-        queryset = queryset.filter(status="succeeded", published=True)
+    queryset = _visible_runs(user)
     status_filter = request.GET.get("status_filter")
     if status_filter and user.role in {"ADMIN", "COORDINATOR"}:
         queryset = queryset.filter(status=status_filter)
-    return JsonResponse([_payload(run) for run in queryset[:100]], safe=False)
+    return JsonResponse([_payload(run, user) for run in queryset[:100]], safe=False)
 
 
 @csrf_exempt
@@ -132,10 +122,8 @@ def run_detail(request, run_id: str):
     user, error = _auth(request)
     if error:
         return error
-    run = TimetableRun.objects.filter(id=run_id).first()
-    if run is None or (
-        user.role == "FACULTY" and not (run.status == "succeeded" and run.published)
-    ):
+    run = _visible_runs(user).filter(id=run_id).first()
+    if run is None:
         return JsonResponse({"detail": "Run not found"}, status=404)
     if request.method == "DELETE":
         if user.role not in {"ADMIN", "COORDINATOR"}:
@@ -151,13 +139,7 @@ def run_detail(request, run_id: str):
         return HttpResponse(status=204)
     if request.method != "GET":
         return JsonResponse({"detail": "Method not allowed"}, status=405)
-    result = run.result_json
-    if isinstance(result, str):
-        result = json.loads(result)
-    result = _school_result(user, result or {})
-    payload = _payload(run)
-    payload.update({"error_detail": run.error_detail, "log": run.log or "", "result": result})
-    return JsonResponse(payload)
+    return JsonResponse(_detail_payload(run, user))
 
 
 @csrf_exempt
@@ -174,32 +156,8 @@ def edit_run(request, run_id: str):
         ]
         if not edits:
             return JsonResponse({"detail": "At least one edit is required"}, status=422)
-        if user.school_id is not None:
-            requested_rooms = {item["room"] for item in edits if item.get("room")}
-            from django.db.models import Q
-
-            allocated = RoomAllocation.objects.filter(
-                school_id=user.school_id, is_active=True
-            ).values_list("room_id", flat=True)
-            allowed = set(
-                Room.objects.filter(
-                    Q(school_id=user.school_id) | Q(is_shared=True) | Q(id__in=allocated)
-                ).values_list("code", flat=True)
-            )
-            if not requested_rooms <= allowed:
-                return JsonResponse(
-                    {"detail": "One or more rooms are not allocated to your school"}, status=403
-                )
-        edited = _service().edit(run_id, edits)
-        payload = _payload(edited)
-        payload.update(
-            {
-                "error_detail": edited.error_detail,
-                "log": edited.log or "",
-                "result": edited.result_json,
-            }
-        )
-        return JsonResponse(payload, status=201)
+        edited = _service().edit(run_id, edits, user=user)
+        return JsonResponse(_detail_payload(edited, user), status=201)
     except Exception as exc:
         status_code = getattr(exc, "status_code", 409)
         return JsonResponse({"detail": str(getattr(exc, "detail", exc))}, status=status_code)
@@ -209,11 +167,11 @@ def run_pdf(request, run_id: str):
     user, error = _auth(request)
     if error:
         return error
-    run = TimetableRun.objects.filter(id=run_id).first()
+    run = _visible_runs(user).filter(id=run_id).first()
     if run is None or run.status != "succeeded" or not run.result_json:
         return JsonResponse({"detail": "Only succeeded runs can be printed"}, status=409)
     result = run.result_json if isinstance(run.result_json, dict) else json.loads(run.result_json)
-    result = _school_result(user, result)
+    result = scoped_result(user, result)
     by = request.GET.get("by", "group")
     if by not in {"group", "faculty", "room"}:
         return JsonResponse({"detail": "by must be group, faculty, or room"}, status=422)
@@ -226,15 +184,8 @@ def run_pdf(request, run_id: str):
         if by != "faculty" or (entities and not set(entities) <= own):
             return JsonResponse({"detail": "You can only print your own timetable"}, status=403)
         entities = None
-        rows = [
-            entry
-            for entry in result.get("entries", [])
-            if entry.get("faculty_code") in own or entry.get("faculty") in own
-        ]
-    else:
-        rows = result.get("entries", [])
     pdf = timetable_pdf(
-        entries_from_payload(rows),
+        entries_from_payload(result.get("entries", [])),
         calendar_from_payload(result.get("calendar", {})),
         by=by,
         keys=entities,
@@ -252,10 +203,8 @@ def run_file(request, run_id: str, filename: str):
     user, error = _auth(request)
     if error:
         return error
-    run = TimetableRun.objects.filter(id=run_id).first()
-    if run is None or (
-        user.role == "FACULTY" and not (run.status == "succeeded" and run.published)
-    ):
+    run = _visible_runs(user).filter(id=run_id).first()
+    if run is None:
         return JsonResponse({"detail": "Run not found"}, status=404)
     if filename in EXPORT_FILES:
         # Rebuilt from the stored result so each user gets only their school.
@@ -270,7 +219,9 @@ def run_file(request, run_id: str, filename: str):
         return JsonResponse(
             {"detail": "Only the global administrator can download this file"}, status=403
         )
-    root = Path(settings.output_dir).resolve() / "runs" / run_id
+    if filename not in GLOBAL_ONLY_FILES:
+        return JsonResponse({"detail": "File not found"}, status=404)
+    root = Path(settings.OUTPUT_DIR).resolve() / "runs" / run_id
     path = (root / filename).resolve()
     if root not in path.parents or not path.is_file():
         return JsonResponse({"detail": "File not found"}, status=404)
@@ -285,35 +236,35 @@ def room_availability(request):
     run_id = request.GET.get("run_id")
     if not run_id:
         return JsonResponse({"detail": "run_id is required"}, status=422)
-    run = TimetableRun.objects.filter(id=run_id, status="succeeded").first()
+    run = _visible_runs(user).filter(id=run_id, status="succeeded").first()
     if run is None or not run.result_json:
         return JsonResponse({"detail": "Succeeded run not found"}, status=404)
     result = run.result_json if isinstance(run.result_json, dict) else json.loads(run.result_json)
-    rooms = Room.objects.filter(is_active=True)
-    if user.school_id is not None:
-        from django.db.models import Q
-
-        allocated = RoomAllocation.objects.filter(
-            school_id=user.school_id, is_active=True
-        ).values_list("room_id", flat=True)
-        rooms = rooms.filter(Q(school_id=user.school_id) | Q(is_shared=True) | Q(id__in=allocated))
+    rooms = room_scope_queryset(Room.objects.filter(is_active=True), user)
+    visible_sessions = {entry["session_id"] for entry in scoped_result(user, result)["entries"]}
     room_id = request.GET.get("room_id")
     if room_id:
         rooms = rooms.filter(id=room_id)
+    rooms = list(rooms)
     room_map = {room.code: room for room in rooms}
+    room_names = {}
+    for room in rooms:
+        room_names[room.name] = room if room.name not in room_names else None
     occupied = {room.id: [] for room in rooms}
     for entry in result.get("entries", []):
-        room = room_map.get(entry.get("room"))
+        room_value = entry.get("room")
+        room = room_map.get(room_value) or room_names.get(room_value)
         if room is None:
             continue
+        visible = entry["session_id"] in visible_sessions
         occupied[room.id].append(
             {
                 "day": entry.get("day"),
                 "start_period": entry.get("start_period"),
                 "end_period": entry.get("end_period"),
-                "subject": entry.get("subject"),
-                "group": entry.get("group_code") or entry.get("group_name"),
-                "faculty": entry.get("faculty"),
+                "subject": entry.get("subject") if visible else None,
+                "group": (entry.get("group_code") or entry.get("group_name")) if visible else None,
+                "faculty": entry.get("faculty") if visible else None,
             }
         )
     return JsonResponse(
@@ -336,7 +287,7 @@ def room_availability(request):
 
 @csrf_exempt
 def start_run(request):
-    _, error = _auth(request, staff=True)
+    user, error = _auth(request, staff=True)
     if error:
         return error
     if request.method != "POST":
@@ -349,7 +300,7 @@ def start_run(request):
     if data.get("max_time_seconds") is not None:
         try:
             max_time = float(data["max_time_seconds"])
-        except (TypeError, ValueError):
+        except TypeError, ValueError:
             return JsonResponse({"detail": "max_time_seconds must be a number"}, status=422)
         if not 0 < max_time <= MAX_SOLVER_TIME_SECONDS:
             return JsonResponse(
@@ -368,12 +319,12 @@ def start_run(request):
         run = _service().start(config)
     except RunServiceError as exc:
         return JsonResponse({"detail": exc.detail}, status=exc.status_code)
-    return JsonResponse(_payload(run), status=202)
+    return JsonResponse(_payload(run, user), status=202)
 
 
 @csrf_exempt
 def cancel_run(request, run_id: str):
-    _, error = _auth(request, staff=True)
+    user, error = _auth(request, staff=True)
     if error:
         return error
     if request.method != "POST":
@@ -382,12 +333,12 @@ def cancel_run(request, run_id: str):
         run = _service().cancel(run_id)
     except RunServiceError as exc:
         return JsonResponse({"detail": exc.detail}, status=exc.status_code)
-    return JsonResponse(_payload(run))
+    return JsonResponse(_payload(run, user))
 
 
 @csrf_exempt
 def publish_run(request, run_id: str, publish: bool):
-    _, error = _auth(request, staff=True)
+    user, error = _auth(request, staff=True)
     if error:
         return error
     if request.method != "POST":
@@ -396,4 +347,4 @@ def publish_run(request, run_id: str, publish: bool):
         run = _service().publish(run_id, publish)
     except RunServiceError as exc:
         return JsonResponse({"detail": exc.detail}, status=exc.status_code)
-    return JsonResponse(_payload(run))
+    return JsonResponse(_payload(run, user))

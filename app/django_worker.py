@@ -13,7 +13,7 @@ from app.domain.problem import SchedulingProblem
 from app.domain.scheduling_candidate_domains import EmptyDomainsError
 from app.domain.timetable_view_builder import view_entries_from_metadata
 from app.domain.validator import validate_timetable
-from app.export.csv_export import export_timetable_csv
+from app.export.csv_export import export_timetable_csv, load_previous_placements
 from app.export.excel_export import export_all
 from app.export.input_snapshot import write_input_snapshot
 from app.export.layout import calendar_from_input, entries_from_payload, group_block_rows
@@ -26,7 +26,7 @@ from app.optimisation.score_report import (
     write_score_report,
 )
 from app.optimisation.solver import InfeasibleTimetableError, SolveCancelledError, solve
-from records.models import Course
+from records.models import Course, Room
 from timetable.models import TimetableRun
 from timetable.services import build_timetable_input_from_django, load_render_metadata_from_django
 
@@ -139,8 +139,28 @@ def execute_run(run_id: str, config, cancel_event: threading.Event, output_dir: 
     heartbeat_thread.start()
     try:
         _update(run_id, stage="loading")
+        if cancel_event.is_set() or TimetableRun.objects.filter(
+            id=run_id, cancel_requested=True
+        ).exists():
+            raise SolveCancelledError("QUEUED")
+
         _log(run_id, "Loading scheduling data from the database")
-        timetable_input = build_timetable_input_from_django(config=config)
+        stability = config.soft.stability_vs_previous
+        previous = None
+        if stability.enabled:
+            output_root = Path(output_dir).resolve()
+            previous_path = Path(stability.previous_timetable).resolve()
+            if not previous_path.is_relative_to(output_root) or previous_path.suffix != ".csv":
+                raise RuntimeError("The previous timetable must be a CSV in the output directory.")
+            if previous_path.is_file():
+                previous = load_previous_placements(
+                    previous_path, dict(Room.objects.values_list("code", "id"))
+                )
+            else:
+                _log(run_id, "Previous timetable CSV not found; skipping stability preference")
+        timetable_input = build_timetable_input_from_django(
+            config=config, previous_placements=previous,
+        )
         metadata = load_render_metadata_from_django()
         run_dir = Path(output_dir) / "runs" / run_id
         write_input_snapshot(timetable_input, run_dir / "input_snapshot.json")
@@ -163,6 +183,8 @@ def execute_run(run_id: str, config, cancel_event: threading.Event, output_dir: 
             total_weighted_penalty=sum(p.weighted for p in result.penalties),
         )
         data = _payload(result, timetable_input, config, metadata)
+        if not data["validation"]["is_valid"]:
+            raise RuntimeError("The solver result failed independent validation.")
         _update(run_id, stage="exporting")
         run_dir.mkdir(parents=True, exist_ok=True)
         entries = entries_from_payload(data["entries"])

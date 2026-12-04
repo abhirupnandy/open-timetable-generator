@@ -108,6 +108,22 @@ describe("generate page", () => {
     );
   });
 
+  it("shows timetable results without an institution-wide score report", async () => {
+    mockApi({
+      "GET /timetable/config": config,
+      "GET /timetable/runs": [runSummary],
+      "GET /timetable/runs/run1": {
+        ...runDetail,
+        result: { ...runDetail.result, score_report: undefined, diagnostics: undefined },
+      },
+    });
+    renderApp("/generate");
+
+    expect(await screen.findByText("All hard constraints pass")).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Master CSV" })).toBeInTheDocument();
+    expect(screen.queryByRole("heading", { name: "Score report" })).not.toBeInTheDocument();
+  });
+
   it("starts a run with the chosen time limit", async () => {
     const started = { ...runSummary, id: "run2", status: "running" as const, stage: "solving" };
     let runs: (typeof started)[] = [];

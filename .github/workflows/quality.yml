@@ -30,7 +30,10 @@ jobs:
       - name: Django system checks and compatibility tests
         run: uv run python manage.py check && uv run pytest tests/django -q
       - name: Verify Django database mappings
-        run: uv run python manage.py verify_schema
+        run: |
+          export DATABASE_URL="sqlite:///${RUNNER_TEMP}/timetable-schema.db"
+          uv run alembic upgrade head
+          uv run python manage.py verify_schema
       - name: Migration tests
         run: uv run pytest tests/db/test_migrations.py -q
       - name: Sample-data solve

@@ -46,7 +46,7 @@ export function ImportData() {
       refresh();
       setConfirmClear(false);
       setResult(null);
-      toast("All data cleared");
+      toast("Scheduling data cleared");
     },
     onError: (error: Error) => toast(error.message, "bad"),
   });
@@ -247,7 +247,7 @@ export function ImportData() {
           </>
         }
       >
-        <p>Delete all schools, courses, faculty, rooms, subjects, groups, assignments and constraint inputs? Run history is kept.</p>
+        <p>Delete courses, faculty, rooms, subjects, groups, assignments, constraint inputs and schools without login accounts? Accounts and run history are kept.</p>
       </Dialog>
     </Page>
   );

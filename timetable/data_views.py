@@ -4,10 +4,12 @@ from datetime import UTC, datetime
 from pathlib import Path
 
 from django.db import transaction
+from django.db.models import Q
 from django.http import FileResponse, HttpResponse, JsonResponse
 from django.views.decorators.csrf import csrf_exempt
 
 from accounts.models import User
+from accounts.scope import room_scope_queryset, scope_queryset, user_school_ids
 from app.data_io.workbook import build_workbook, workbook_bytes
 from records.models import (
     AcademicGroup,
@@ -29,6 +31,17 @@ from .django_workbook import export_rows_django, import_workbook_django
 SAMPLE_PATH = Path(__file__).resolve().parents[1] / "samples" / "sample_data.xlsx"
 XLSX = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
 MAX_UPLOAD_BYTES = 20 * 1024 * 1024
+
+
+def _global_staff(request):
+    user, error = _staff(request)
+    if error:
+        return error
+    if user_school_ids(user) is not None:
+        return JsonResponse(
+            {"detail": "Only the global administrator can manage workbooks"}, status=403
+        )
+    return None
 
 
 def _xlsx(data: bytes, filename: str) -> HttpResponse:
@@ -60,27 +73,46 @@ def sample(request):
 
 
 def summary(request):
-    _, error = _staff(request)
+    user, error = _staff(request)
     if error:
         return error
+    school_ids = user_school_ids(user)
+    schools = School.objects.all()
+    if school_ids is not None:
+        schools = schools.filter(id__in=school_ids)
+    faculty = scope_queryset(Faculty.objects.all(), user)
+    rooms = room_scope_queryset(Room.objects.all(), user)
+    assignments = scope_queryset(TeachingAssignment.objects.all(), user, "course__school_id")
+    subjects = Subject.objects.all()
+    if school_ids is not None:
+        subjects = subjects.filter(id__in=assignments.values("subject_id"))
     result = {
-        "schools": School.objects.count(),
-        "courses": Course.objects.count(),
-        "faculty": Faculty.objects.count(),
-        "rooms": Room.objects.count(),
-        "subjects": Subject.objects.count(),
-        "academic_groups": AcademicGroup.objects.count(),
-        "teaching_assignments": TeachingAssignment.objects.count(),
-        "unavailability": Unavailability.objects.count(),
-        "group_blocked_slots": GroupBlockedSlot.objects.count(),
-        "session_locks": SessionLock.objects.count(),
+        "schools": schools.count(),
+        "courses": scope_queryset(Course.objects.all(), user).count(),
+        "faculty": faculty.count(),
+        "rooms": rooms.count(),
+        "subjects": subjects.count(),
+        "academic_groups": scope_queryset(
+            AcademicGroup.objects.all(), user, "course__school_id"
+        ).count(),
+        "teaching_assignments": assignments.count(),
+        "unavailability": Unavailability.objects.filter(
+            Q(resource_type="FACULTY", resource_id__in=faculty.values("id"))
+            | Q(resource_type="ROOM", resource_id__in=rooms.values("id"))
+        ).count(),
+        "group_blocked_slots": scope_queryset(
+            GroupBlockedSlot.objects.all(), user, "academic_group__course__school_id"
+        ).count(),
+        "session_locks": scope_queryset(
+            SessionLock.objects.all(), user, "teaching_assignment__course__school_id"
+        ).count(),
     }
     return JsonResponse(result)
 
 
 @csrf_exempt
 def import_data(request):
-    _, error = _staff(request)
+    error = _global_staff(request)
     if error:
         return error
     if request.method != "POST":
@@ -95,7 +127,7 @@ def import_data(request):
 
 
 def export_data(request):
-    _, error = _staff(request)
+    error = _global_staff(request)
     if error:
         return error
     stamp = datetime.now(UTC).strftime("%Y%m%d-%H%M")
@@ -125,12 +157,10 @@ def clear_data(request):
         Room,
         Faculty,
         Course,
-        School,
     )
     with transaction.atomic():
-        # Accounts are retained, but their school FK must be cleared before
-        # deleting the schools. They can be re-scoped after the next import.
-        User.objects.filter(school_id__isnull=False).update(school_id=None)
         AcademicGroup.objects.update(parent_group=None)
         counts = {model._meta.db_table: model.objects.all().delete()[0] for model in models}
+        scopes = User.objects.filter(school_id__isnull=False).values("school_id")
+        counts["schools"] = School.objects.exclude(id__in=scopes).delete()[0]
     return JsonResponse(counts)

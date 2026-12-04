@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import { runDetail } from "../test/fixtures";
 import { applyPendingEdits, blockedFor, dayCells, entityOptions, entriesFor, relatedGroups } from "./timetable";
-import type { RoomOption, SessionEditPayload } from "./types";
+import type { SessionEditPayload } from "./types";
 
 const { entries, calendar, group_parents: parents } = runDetail.result!;
 
@@ -63,13 +63,8 @@ describe("dayCells", () => {
 });
 
 describe("applyPendingEdits", () => {
-  const rooms: RoomOption[] = [
-    { code: "LH-1", name: "Hall" },
-    { code: "LAB-1", name: "Lab" },
-  ];
-
   it("returns the entries unchanged when there are no pending edits", () => {
-    expect(applyPendingEdits(entries, {}, rooms)).toBe(entries);
+    expect(applyPendingEdits(entries, {})).toBe(entries);
   });
 
   it("overlays a pending edit's day/period/room/faculty onto the matching entry", () => {
@@ -81,13 +76,13 @@ describe("applyPendingEdits", () => {
       faculty_code: "F9",
     };
 
-    const result = applyPendingEdits(entries, { "a:1:s:1": edit }, rooms);
+    const result = applyPendingEdits(entries, { "a:1:s:1": edit });
     const edited = result.find((entry) => entry.session_id === "a:1:s:1")!;
 
     expect(edited.day).toBe("TUESDAY");
     expect(edited.start_period).toBe(3);
     expect(edited.end_period).toBe(3); // 1-period session keeps its duration
-    expect(edited.room).toBe("Lab"); // resolved from the room code to its display name
+    expect(edited.room).toBe("LAB-1");
     expect(edited.faculty_code).toBe("F9");
 
     // Untouched entries pass through unchanged.
@@ -103,7 +98,7 @@ describe("applyPendingEdits", () => {
       faculty_code: null,
     };
 
-    const edited = applyPendingEdits(entries, { "a:2:s:1": edit }, rooms).find(
+    const edited = applyPendingEdits(entries, { "a:2:s:1": edit }).find(
       (entry) => entry.session_id === "a:2:s:1",
     )!;
 

@@ -167,7 +167,7 @@ uv run --locked python manage.py runserver 127.0.0.1:8001
 
 Open http://localhost:5090/ and follow the checklist on the Overview page:
 
-1. **Import data.** Download the blank Excel template (or the filled-in example), fill in one sheet per kind of record and upload it. The whole workbook is validated before anything is written. Every problem is listed with its sheet, row and column, and nothing changes until the file is clean. A successful import replaces all scheduling data.
+1. **Import data.** Download the blank Excel template (or the filled-in example), fill in one sheet per kind of record and upload it. The whole workbook is validated before anything is written. Every problem is listed with its sheet, row and column, and nothing changes until the file is clean. A successful import replaces all scheduling data. The global administrator manages workbook imports and exports. Imports preserve school-scoped accounts by school code and must retain the schools those accounts use.
 2. **Review constraints.** Edit the calendar, solver limits and every hard, flexible and soft constraint on the Constraints page. Changes are saved to `config/timetable.toml` and validated (unknown keys, bad periods and negative weights are rejected with a message on the field).
 3. **Generate.** Start a run with a time limit and watch it move through loading, solving, validating and exporting.
 4. **View.** Browse the grids, print them, and download the CSV/Excel exports and the score report.
@@ -226,7 +226,7 @@ Every run is stored in the `timetable_runs` table with its status, stage, progre
 - Time limit reached without a solution.
 - Unexpected errors: the traceback is kept.
 
-CSV and Excel downloads are built on request from the stored run result. School-scoped accounts get only their own school's sessions. The global administrator gets every school, with a School column to filter on. The score report and input snapshot are for global administrators only.
+CSV and Excel downloads are built on request from the stored run result. School administrators and coordinators get their own school's sessions. Faculty get their own sessions from the published timetable. The global administrator gets every school, with a School column to filter on. The score report and input snapshot are for global administrators only.
 
 The Run history page lists all runs and can filter to failures. Runs interrupted by a server restart are marked failed. Server-side logs go to the console and `output/logs/app.log`.
 
@@ -291,6 +291,8 @@ If the problem is infeasible, the run stops with the pre-solve diagnostics and t
 - Optional hard: `faculty_daily_span`, `faculty_weekly_cap`, `faculty_weekly_minimum`, `locked_sessions`, `group_blocked_slots`, `role_restrictions`.
 - Flexible (`mode = "off" | "soft" | "hard"`): `no_session_across_lunch`, `faculty_max_consecutive`, `student_max_consecutive`.
 - Soft (`enabled`, `weight`): `student_gaps` (S1), `student_min_free_periods` (S14), `subject_spreading` (S4), `faculty_workload_balance` (S2), `faculty_max_lectures_per_day` (S11), `faculty_time_preference` (S3), `avoid_periods`, `faculty_gaps`, `room_stability`, `subject_day_spacing`, `group_daily_load_balance`, `parallel_batch_labs`, `room_size_fit`, `faculty_compact_days`, `consistent_subject_time`, `faculty_daily_load`, `online_at_day_edges`, `faculty_preferred_day_off`, `stability_vs_previous`.
+
+Web runs read the previous-timetable CSV from the configured output directory when `stability_vs_previous` is enabled.
 
 Student populations follow the group hierarchy: a session for a group is attended by all of its leaf groups (batches). A parent group conflicts with its batches; sibling batches may run in parallel.
 

@@ -32,10 +32,9 @@ def test_django_health_endpoint():
     assert response.json() == {"status": "ok"}
 
 
-def test_django_serves_react_spa_when_built():
-    response = Client().get("/")
-    assert response.status_code == 200
-    assert b"<div id=\"root\"></div>" in b"".join(response.streaming_content)
+def test_django_leaves_frontend_routes_to_next():
+    assert Client().get("/").status_code == 404
+    assert Client().get("/timetable").status_code == 404
 
 
 def test_django_models_use_existing_table_names():

@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from collections import defaultdict
+
 from app.core.timetable_config import TimetableConfig, load_timetable_config
 from app.domain.db_input import unavailability_to_availability
 from app.domain.input_builder import build_timetable_input
@@ -81,12 +83,20 @@ def build_timetable_input_from_django(
         for item in record_models.SessionLock.objects.all().order_by("id")
     )
 
+    allocations = defaultdict(list)
+    for room_id, school_id in record_models.RoomAllocation.objects.filter(
+        is_active=True
+    ).values_list("room_id", "school_id"):
+        allocations[room_id].append(school_id)
+
     scheduling_rooms = tuple(
         SchedulingRoom(
             id=room.id,
             room_type=RoomType(room.room_type),
             capacity=room.capacity,
             is_shared=room.is_shared,
+            school_id=room.school_id,
+            allocated_school_ids=tuple(allocations[room.id]),
         )
         for room in rooms
     )
@@ -124,6 +134,7 @@ def build_timetable_input_from_django(
         }
         or None,
         previous_placements=previous_placements,
+        course_school_ids={row.course_id: row.course.school_id for row in assignments},
     )
 
 

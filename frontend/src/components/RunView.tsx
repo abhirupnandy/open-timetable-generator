@@ -3,6 +3,7 @@ import { useEffect, useState } from "react";
 import { Link } from "../lib/navigation";
 
 import { ApiError, api } from "../lib/api";
+import { useAuth } from "../lib/auth";
 import { formatDateTime, humanize } from "../lib/format";
 import type { RunDetail } from "../lib/types";
 import { Badge } from "./Badge";
@@ -141,6 +142,7 @@ function RunLog({ log, open }: { log: string; open?: boolean }) {
 }
 
 function RunFailure({ run }: { run: RunDetail }) {
+  const { isGlobalAdmin } = useAuth();
   return (
     <>
       <div className="card error-card">
@@ -161,9 +163,7 @@ function RunFailure({ run }: { run: RunDetail }) {
         )}
         <RunLog log={run.log} open />
         <div className="toolbar" style={{ marginTop: 12 }}>
-          <Link className="button" to="/import">
-            Import data
-          </Link>
+          {isGlobalAdmin && <Link className="button" to="/import">Import data</Link>}
           <Link className="button" to="/constraints">
             Edit constraints
           </Link>
@@ -178,7 +178,8 @@ function RunFailure({ run }: { run: RunDetail }) {
 }
 
 export function RunResultView({ run }: { run: RunDetail }) {
-  const result = run.result!;
+  const result = run.result;
+  if (!result) return null;
   const report = result.score_report;
   const validation = result.validation;
 
@@ -188,25 +189,27 @@ export function RunResultView({ run }: { run: RunDetail }) {
         <div className="card-head">
           <h2>Run {run.id}</h2>
           <div>
-            <Badge>{report.status}</Badge>{" "}
+            <Badge>{report?.status ?? run.status}</Badge>{" "}
             {validation.is_valid ? (
               <Badge kind="ok">All hard constraints pass</Badge>
             ) : (
-              <Badge kind="bad">{`${validation.conflicts} conflicts, ${validation.violations.length} violations`}</Badge>
+              <Badge kind="bad">Hard constraints failed</Badge>
             )}
           </div>
         </div>
-        <p className="muted">
-          {formatDateTime(run.started_at)} · total penalty {numeric(report.total_weighted_penalty)} · objective {objectiveLabel(report.objective_value)} · best bound {objectiveLabel(report.best_bound)} · solve {numeric(report.wall_time_seconds)}s · build {numeric(report.build_time_seconds)}s · {report.model_stats.candidates ?? 0} candidates, {report.model_stats.variables ?? 0} variables
-        </p>
-        <div className="tiles">
-          {Object.entries(report.metrics).map(([key, value]) => (
-            <div key={key} className="tile">
-              <div className="tile-label">{humanize(key)}</div>
-              <div className="tile-value">{numeric(value)}</div>
+        {report && (<>
+            <p className="muted">
+              {formatDateTime(run.started_at)} · total penalty {numeric(report.total_weighted_penalty)} · objective {objectiveLabel(report.objective_value)} · best bound {objectiveLabel(report.best_bound)} · solve {numeric(report.wall_time_seconds)}s · build {numeric(report.build_time_seconds)}s · {report.model_stats.candidates ?? 0} candidates, {report.model_stats.variables ?? 0} variables
+            </p>
+            <div className="tiles">
+              {Object.entries(report.metrics).map(([key, value]) => (
+                <div key={key} className="tile">
+                  <div className="tile-label">{humanize(key)}</div>
+                  <div className="tile-value">{numeric(value)}</div>
+                </div>
+              ))}
             </div>
-          ))}
-        </div>
+        </>)}
         <div className="toolbar">
           <Link className="button primary" to={`/timetable?run=${run.id}`}>
             View timetable
@@ -216,7 +219,7 @@ export function RunResultView({ run }: { run: RunDetail }) {
             .filter((file) => /\.(csv|xlsx)$/i.test(file.name))
             .map((file) => <a key={file.name} className="button" href={api.fileUrl(run.id, file.name)} download>{file.label}</a>)}
         </div>
-        {result.diagnostics.length > 0 && (
+        {result.diagnostics && result.diagnostics.length > 0 && (
           <ul className="muted">
             {result.diagnostics.map((item) => (
               <li key={item}>{item}</li>
@@ -235,69 +238,71 @@ export function RunResultView({ run }: { run: RunDetail }) {
         <RunLog log={run.log} />
       </div>
 
-      <div className="card">
-        <h2>Score report</h2>
-        <div className="table-wrap">
-          <table className="data">
-            <thead>
-              <tr>
-                <th>Constraint</th>
-                <th>Mode</th>
-                <th className="num">Weight</th>
-                <th className="num">Raw</th>
-                <th className="num">Weighted</th>
-                <th className="num">Solver</th>
-                <th>Check</th>
-              </tr>
-            </thead>
-            <tbody>
-              {report.constraints.map((row) => (
-                <tr key={row.key} className={`${row.mismatch ? "mismatch" : ""} ${row.mode === "off" ? "off" : ""}`}>
-                  <td>
-                    {row.key} {row.constraint_id && <Badge>{row.constraint_id}</Badge>}
-                  </td>
-                  <td>{row.mode}</td>
-                  <td className="num">{numeric(row.weight)}</td>
-                  <td className="num">{numeric(row.raw_penalty)}</td>
-                  <td className="num">{numeric(row.weighted_penalty)}</td>
-                  <td className="num">{numeric(row.solver_penalty)}</td>
-                  <td>
-                    {row.mismatch ? <Badge>mismatch</Badge> : row.solver_penalty !== null ? <Badge>ok</Badge> : null}
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-            <tfoot>
-              <tr>
-                <td colSpan={4}>
-                  <b>Total weighted penalty</b>
-                </td>
-                <td className="num">
-                  <b>{numeric(report.total_weighted_penalty)}</b>
-                </td>
-                <td colSpan={2} />
-              </tr>
-            </tfoot>
-          </table>
-        </div>
-        <p className="muted">
-          “Raw” is computed independently from the finished timetable; “Solver” is the CP-SAT penalty variable. They
-          must match.
-        </p>
-      </div>
-
-      {report.assignment_balance && (
+      {report && (<>
         <div className="card">
-          <h2>Assignment balance</h2>
-          <p className="muted">{report.assignment_balance.note}</p>
-          <div className="tiles">
-            <div className="tile">
-              <div className="tile-label">Raw penalty (S2)</div>
-              <div className="tile-value">{numeric(report.assignment_balance.raw_penalty)}</div>
+          <h2>Score report</h2>
+          <div className="table-wrap">
+            <table className="data">
+              <thead>
+                <tr>
+                  <th>Constraint</th>
+                  <th>Mode</th>
+                  <th className="num">Weight</th>
+                  <th className="num">Raw</th>
+                  <th className="num">Weighted</th>
+                  <th className="num">Solver</th>
+                  <th>Check</th>
+                </tr>
+              </thead>
+              <tbody>
+                {report.constraints.map((row) => (
+                  <tr key={row.key} className={`${row.mismatch ? "mismatch" : ""} ${row.mode === "off" ? "off" : ""}`}>
+                    <td>
+                      {row.key} {row.constraint_id && <Badge>{row.constraint_id}</Badge>}
+                    </td>
+                    <td>{row.mode}</td>
+                    <td className="num">{numeric(row.weight)}</td>
+                    <td className="num">{numeric(row.raw_penalty)}</td>
+                    <td className="num">{numeric(row.weighted_penalty)}</td>
+                    <td className="num">{numeric(row.solver_penalty)}</td>
+                    <td>
+                      {row.mismatch ? <Badge>mismatch</Badge> : row.solver_penalty !== null ? <Badge>ok</Badge> : null}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+              <tfoot>
+                <tr>
+                  <td colSpan={4}>
+                    <b>Total weighted penalty</b>
+                  </td>
+                  <td className="num">
+                    <b>{numeric(report.total_weighted_penalty)}</b>
+                  </td>
+                  <td colSpan={2} />
+                </tr>
+              </tfoot>
+            </table>
+          </div>
+          <p className="muted">
+            “Raw” is computed independently from the finished timetable; “Solver” is the CP-SAT penalty variable. They
+            must match.
+          </p>
+        </div>
+
+        {report.assignment_balance && (
+          <div className="card">
+            <h2>Assignment balance</h2>
+            <p className="muted">{report.assignment_balance.note}</p>
+            <div className="tiles">
+              <div className="tile">
+                <div className="tile-label">Raw penalty (S2)</div>
+                <div className="tile-value">{numeric(report.assignment_balance.raw_penalty)}</div>
+              </div>
             </div>
           </div>
-        </div>
-      )}
+        )}
+      </>)}
     </>
   );
 }

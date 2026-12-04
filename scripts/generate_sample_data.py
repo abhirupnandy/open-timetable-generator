@@ -159,6 +159,9 @@ def main() -> None:
         school_subjects = [
             n for n in range(25) if n // 13 == course_by_school[school].index(course)
         ]
+        # Start the rotation with an associate professor to keep the
+        # professor within the nine-hour cap in the six-faculty schools.
+        faculty_members = faculty_by_school[school]
         for n in school_subjects:
             subject = f"{school}-SUB{n + 1:02d}"
             typ = subject_types[(school_index * 25 + n) % len(subject_types)]
@@ -170,7 +173,7 @@ def main() -> None:
                 [
                     subject,
                     f"{course}-Y1",
-                    faculty_by_school[school][n % len(faculty_by_school[school])],
+                    faculty_members[(n + 1) % len(faculty_members)],
                     2 if typ != "LAB" else 1,
                     1 if typ != "LAB" else 2,
                     "IN_PERSON",

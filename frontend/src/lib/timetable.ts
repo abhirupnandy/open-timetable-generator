@@ -1,6 +1,6 @@
 // Pure helpers for laying out the days x periods grid.
 import { facultyLabel } from "./format";
-import type { BlockedSlot, CalendarInfo, GroupBlockedSlot, RoomOption, SessionEditPayload, TimetableEntry } from "./types";
+import type { BlockedSlot, CalendarInfo, GroupBlockedSlot, SessionEditPayload, TimetableEntry } from "./types";
 
 export type GridView = "group" | "faculty" | "room";
 
@@ -120,10 +120,8 @@ export function blockedFor(
 export function applyPendingEdits(
   entries: TimetableEntry[],
   pendingEdits: Record<string, SessionEditPayload>,
-  rooms: RoomOption[],
 ): TimetableEntry[] {
   if (!Object.keys(pendingEdits).length) return entries;
-  const roomNameByCode = new Map(rooms.map((item) => [item.code, item.name]));
   return entries.map((entry) => {
     const edit = pendingEdits[entry.session_id];
     if (!edit) return entry;
@@ -133,7 +131,7 @@ export function applyPendingEdits(
       day: edit.day,
       start_period: edit.start_period,
       end_period: edit.start_period + duration,
-      room: edit.room ? (roomNameByCode.get(edit.room) ?? edit.room) : null,
+      room: edit.room,
       faculty_code: edit.faculty_code ?? entry.faculty_code,
     };
   });

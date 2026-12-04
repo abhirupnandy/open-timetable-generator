@@ -36,7 +36,7 @@ export function App({ pathname }: { pathname?: string }) {
   const screen = currentPath.split("/").filter(Boolean);
   let content = staff ? <Overview /> : <Timetable />;
   if (staff) {
-    if (screen[0] === "import") content = <ImportData />;
+    if (screen[0] === "import" && user.role === "ADMIN" && user.school_id == null) content = <ImportData />;
     else if (screen[0] === "generate") content = <Generate />;
     else if (screen[0] === "runs") content = <Runs />;
     else if (screen[0] === "timetable") content = <Timetable />;

@@ -14,11 +14,11 @@ class TimetableRun(models.Model):
     cancel_requested = models.BooleanField(default=False)
     solver_status = models.CharField(max_length=30, null=True, blank=True)
     total_weighted_penalty = models.IntegerField(null=True, blank=True)
-    log = models.TextField(null=True, blank=True)
+    log = models.TextField(default="", blank=True)
     error_summary = models.TextField(null=True, blank=True)
     error_detail = models.TextField(null=True, blank=True)
     result_json = models.JSONField(null=True, blank=True)
-    files_json = models.JSONField(null=True, blank=True)
+    files_json = models.JSONField(default=list, blank=True)
     published = models.BooleanField(default=False)
     source_run_id = models.CharField(max_length=12, null=True, blank=True)
     is_edited = models.BooleanField(default=False)
@@ -26,6 +26,12 @@ class TimetableRun(models.Model):
     class Meta:
         managed = False
         db_table = "timetable_runs"
+        constraints = [
+            models.UniqueConstraint(
+                fields=["status"], condition=models.Q(status="running"),
+                name="uq_timetable_runs_running",
+            ),
+        ]
         ordering = ["-started_at"]
 
     def __str__(self) -> str:

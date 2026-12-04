@@ -32,6 +32,7 @@ by the builders in `constraints.py`. Only `calculate_s2_penalty` from
 - No room double-booking — `model_context.py:251-253`
 - Session fits within the day (valid start/duration) — `domain/candidates.py:59-62`
 - Room type suitability (`required_room_type`) — `domain/room_suitability.py:17-19`
+- Rooms must be owned by the course school, shared, or actively allocated to it.
 - Room capacity ≥ academic-group size — `domain/room_suitability.py:21-30`
 - Online/in-person mode rules (ONLINE never gets a room; EITHER gets both options) —
   `domain/room_suitability.py:14-15`, `domain/scheduling_candidate_domains.py:84-101`

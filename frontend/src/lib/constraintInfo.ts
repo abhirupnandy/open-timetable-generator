@@ -28,5 +28,5 @@ export const CONSTRAINT_INFO: Record<string, string> = {
   faculty_daily_load: "No more than max_periods teaching periods per faculty member per day.",
   online_at_day_edges: "Avoid online sessions sandwiched between in-person classes.",
   faculty_preferred_day_off: "Avoid classes on a faculty member's preferred day off.",
-  stability_vs_previous: "Keep sessions where they were in the previous timetable (previous_timetable CSV).",
+  stability_vs_previous: "Prefer placements from a prior timetable CSV in the output directory.",
 };

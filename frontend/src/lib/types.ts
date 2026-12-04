@@ -77,13 +77,13 @@ export interface CalendarInfo {
 export interface RunResult {
   /** "faculty" when the server returned only the signed-in faculty member's sessions. */
   scope?: "faculty";
-  score_report: ScoreReport;
+  score_report?: ScoreReport;
   validation: {
     is_valid: boolean;
     conflicts: number;
     violations: { reason: string; message: string }[];
   };
-  diagnostics: string[];
+  diagnostics?: string[];
   calendar: CalendarInfo;
   group_parents: Record<string, string | null>;
   entries: TimetableEntry[];

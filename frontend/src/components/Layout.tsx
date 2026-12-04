@@ -117,7 +117,7 @@ export function Layout({ children }: { children: ReactNode }) {
           <nav aria-label="Main">
             {isStaff ? (
               <>
-                {MAIN_LINKS.map((link) => (
+                {MAIN_LINKS.filter((link) => link.to !== "/import" || isGlobalAdmin).map((link) => (
                   <NavLink key={link.to} to={link.to} end={link.end}>
                     {link.label}
                   </NavLink>

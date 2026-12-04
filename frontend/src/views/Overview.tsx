@@ -4,11 +4,13 @@ import { Link } from "../lib/navigation";
 import { Badge } from "../components/Badge";
 import { Page } from "../components/Layout";
 import { ErrorBox, Loading } from "../components/States";
+import { useAuth } from "../lib/auth";
 import { api } from "../lib/api";
 import { formatDateTime, humanize } from "../lib/format";
 import { useConfig } from "../lib/hooks";
 
 export function Overview() {
+  const { isGlobalAdmin } = useAuth();
   const summary = useQuery({ queryKey: ["data-summary"], queryFn: api.dataSummary });
   const runs = useQuery({ queryKey: ["runs"], queryFn: () => api.runs() });
   const config = useConfig();
@@ -26,12 +28,12 @@ export function Overview() {
   const steps = [
     {
       done: hasData,
-      title: "Import your data",
+      title: isGlobalAdmin ? "Import your data" : "Review your data",
       text: hasData
         ? `${counts.teaching_assignments} assignments, ${counts.academic_groups} groups, ${counts.faculty} faculty, ${counts.rooms} rooms.`
-        : "Download the Excel template, fill it in and upload it.",
-      link: "/import",
-      action: hasData ? "Re-import" : "Import data",
+        : isGlobalAdmin ? "Download the Excel template, fill it in and upload it." : "",
+      link: isGlobalAdmin ? "/import" : "/data/assignments",
+      action: isGlobalAdmin ? (hasData ? "Re-import" : "Import data") : "Teaching assignments",
     },
     {
       done: hasData,
@@ -62,8 +64,8 @@ export function Overview() {
     <Page
       title="Overview"
       actions={
-        <Link className="button primary" to={hasData ? "/generate" : "/import"}>
-          {hasData ? "Generate timetable" : "Import data"}
+        <Link className="button primary" to={hasData || !isGlobalAdmin ? "/generate" : "/import"}>
+          {hasData || !isGlobalAdmin ? "Generate timetable" : "Import data"}
         </Link>
       }
     >

@@ -8,17 +8,25 @@ import signal
 import subprocess
 import sys
 import uuid
-from datetime import UTC, datetime
+from dataclasses import replace
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
 from django.conf import settings as django_settings
-from django.db import transaction
+from django.db import IntegrityError, transaction
 
-from app.core.timetable_config import TimetableConfig
-from app.domain.conflicts import conflicts_in_entries
+from accounts.scope import scope_queryset
+from app.core.timetable_config import TimetableConfig, load_timetable_config
+from app.domain.placement import SessionPlacement
+from app.domain.room_assignment import RoomAssignment
+from app.domain.schedule import Timetable
+from app.domain.timetable import Day
+from app.domain.validator import validate_timetable
 from records.models import Faculty, Room
 
+from .exports import scoped_result
 from .models import TimetableRun
+from .services import build_timetable_input_from_django, load_render_metadata_from_django
 
 
 class RunServiceError(Exception):
@@ -76,53 +84,63 @@ class DjangoRunService:
         for run in TimetableRun.objects.filter(status="running"):
             if self._pid_alive(run.pid):
                 continue
-            run.status = "failed"
-            run.error_summary = "The server stopped while this run was in progress."
-            run.error_detail = (
-                "The run was interrupted (server restart or crash) during "
-                f"stage '{run.stage}'. Start a new run."
-            )
-            run.finished_at = now
-            run.log = (run.log or "") + "Interrupted by server restart\n"
-            run.save(
-                update_fields=["status", "error_summary", "error_detail", "finished_at", "log"]
+            if run.pid is None and now - run.started_at < timedelta(minutes=1):
+                continue
+            TimetableRun.objects.filter(id=run.id, status="running", pid=run.pid).update(
+                status="failed",
+                stage="failed",
+                error_summary="The solver worker stopped while this run was in progress.",
+                error_detail=f"The worker stopped during stage '{run.stage}'. Start a new run.",
+                finished_at=now,
+                log=(run.log or "") + "Solver worker stopped unexpectedly\n",
             )
 
     def files_dir(self, run_id: str) -> Path:
         return self.output_dir / "runs" / run_id
 
     def start(self, config: TimetableConfig) -> TimetableRun:
-        with transaction.atomic():
-            active = (
-                TimetableRun.objects.select_for_update()
-                .filter(status="running")
-                .first()
-            )
-            if active is not None:
-                raise RunServiceError(
-                    f"Run {active.id} is still in progress; wait for it to finish"
-                )
-            now = datetime.now(UTC)
-            run = TimetableRun.objects.create(
-                id=uuid.uuid4().hex[:12], status="running", stage="queued", started_at=now,
-                max_time_seconds=config.solver.max_time_seconds, elapsed_seconds=0.0,
-                session_count=0, cancel_requested=False, published=False, is_edited=False,
-                log=f"{now:%Y-%m-%d %H:%M:%S} Run requested\n", files_json=[],
-            )
-        run_dir = self.files_dir(run.id)
-        run_dir.mkdir(parents=True, exist_ok=True)
-        config_path = run_dir / "config_snapshot.json"
-        config_path.write_text(config.model_dump_json())
-        env = {
-            **os.environ,
-            "DATABASE_URL": str(django_settings.DATABASE_URL),
-            "OUTPUT_DIR": str(self.output_dir),
-            "DJANGO_WORKER": "1",
-        }
+        self.recover_interrupted_runs()
+        now = datetime.now(UTC)
         try:
+            with transaction.atomic():
+                run = TimetableRun.objects.create(
+                    id=uuid.uuid4().hex[:12],
+                    status="running",
+                    stage="queued",
+                    started_at=now,
+                    max_time_seconds=config.solver.max_time_seconds,
+                    elapsed_seconds=0.0,
+                    session_count=0,
+                    cancel_requested=False,
+                    published=False,
+                    is_edited=False,
+                    log=f"{now:%Y-%m-%d %H:%M:%S} Run requested\n",
+                    files_json=[],
+                )
+        except IntegrityError as exc:
+            # The database arbitrates concurrent claims, including when the table is empty.
+            constraint = getattr(getattr(exc.__cause__, "diag", None), "constraint_name", None)
+            if constraint != "uq_timetable_runs_running" and (
+                "UNIQUE constraint failed: timetable_runs.status" not in str(exc)
+            ):
+                raise
+            raise RunServiceError("A timetable run is already in progress") from exc
+
+        try:
+            run_dir = self.files_dir(run.id)
+            run_dir.mkdir(parents=True, exist_ok=True)
+            config_path = run_dir / "config_snapshot.json"
+            config_path.write_text(config.model_dump_json(), encoding="utf-8")
+            env = {
+                **os.environ,
+                "DATABASE_URL": str(django_settings.DATABASE_URL),
+                "OUTPUT_DIR": str(self.output_dir),
+                "DJANGO_WORKER": "1",
+            }
             process = subprocess.Popen(
                 [sys.executable, "-m", "app.solver_worker", run.id, str(config_path)],
-                cwd=str(Path(__file__).resolve().parents[1]), env=env,
+                cwd=str(Path(__file__).resolve().parents[1]),
+                env=env,
             )
         except OSError as exc:
             failed_at = datetime.now(UTC)
@@ -136,7 +154,12 @@ class DjangoRunService:
             )
             raise RunServiceError("The solver worker could not be started") from exc
         TimetableRun.objects.filter(id=run.id).update(pid=process.pid)
-        run.pid = process.pid
+        run.refresh_from_db()
+        if run.cancel_requested and run.status == "running" and run.stage != "queued":
+            try:
+                process.send_signal(signal.SIGTERM)
+            except ProcessLookupError:
+                pass
         return run
 
     def cancel(self, run_id: str) -> TimetableRun:
@@ -148,7 +171,8 @@ class DjangoRunService:
         run.cancel_requested = True
         run.log = (run.log or "") + "Cancellation requested\n"
         run.save(update_fields=["cancel_requested", "log"])
-        if run.pid:
+        run.refresh_from_db(fields=["pid", "stage", "status"])
+        if run.status == "running" and run.pid and run.stage != "queued":
             try:
                 os.kill(run.pid, signal.SIGTERM)
             except ProcessLookupError:
@@ -159,13 +183,31 @@ class DjangoRunService:
         run = TimetableRun.objects.filter(id=run_id).first()
         if run is None:
             raise RunServiceError(f"Run {run_id} not found", 404)
-        if published and run.status != "succeeded":
-            raise RunServiceError("Only a succeeded run can be published")
+        if published:
+            if run.status != "succeeded":
+                raise RunServiceError("Only a succeeded run can be published")
+            result = run.result_json or {}
+            if isinstance(result, str):
+                result = json.loads(result)
+            if result.get("validation", {}).get("is_valid") is False:
+                raise RunServiceError("This timetable has hard constraint violations")
+            if run.is_edited:
+                rooms = {room.code: room for room in Room.objects.filter(is_active=True)}
+                faculty = {
+                    member.employee_id: member for member in Faculty.objects.filter(is_active=True)
+                }
+                validation, _ = self._validate_edited_result(run.id, result, rooms, faculty)
+                if not validation.is_valid:
+                    raise RunServiceError("This timetable has hard constraint violations")
+                run.result_json = result
         with transaction.atomic():
             if published:
                 TimetableRun.objects.filter(published=True).update(published=False)
             run.published = published
-            run.save(update_fields=["published"])
+            fields = ["published"]
+            if published and run.is_edited:
+                fields.append("result_json")
+            run.save(update_fields=fields)
         return run
 
     def delete(self, run_id: str) -> None:
@@ -182,7 +224,80 @@ class DjangoRunService:
                     path.unlink()
             directory.rmdir()
 
-    def edit(self, run_id: str, edits: list[dict]) -> TimetableRun:
+    def _validate_edited_result(self, run_id, result, rooms, faculty):
+        rooms_by_name = {}
+        for room in rooms.values():
+            rooms_by_name[room.name] = room if room.name not in rooms_by_name else None
+        config_path = self.files_dir(run_id) / "config_snapshot.json"
+        config = (
+            TimetableConfig.model_validate_json(config_path.read_bytes())
+            if config_path.is_file()
+            else load_timetable_config()
+        )
+        original_input = build_timetable_input_from_django(config=config)
+        sessions = {item.id: item for item in original_input.sessions}
+        domain_rooms = {room.id: room for room in original_input.rooms or ()}
+        subjects, groups, _, _, courses, _ = load_render_metadata_from_django()
+        calendar = result.get("calendar") or {}
+        entries = result.get("entries") or []
+        placements = []
+        assignments = []
+        for entry in entries:
+            session = sessions.get(entry["session_id"])
+            member = faculty.get(entry.get("faculty_code"))
+            if (
+                session is None
+                or member is None
+                or groups.get(session.academic_group_id, (None,))[0] != entry["group_code"]
+                or courses.get(session.course_id, (None,))[0] != entry["course_code"]
+                or subjects.get(session.subject_id) != entry["subject"]
+            ):
+                raise RunServiceError("Scheduling data changed. Generate a new run before editing.")
+            try:
+                day = Day(entry["day"])
+            except ValueError as exc:
+                raise RunServiceError("Invalid timetable day", 422) from exc
+            if calendar.get("days") and day.value not in calendar["days"]:
+                raise RunServiceError("The selected day is outside the run calendar", 422)
+            if calendar.get("periods") and entry["end_period"] > len(calendar["periods"]):
+                raise RunServiceError("The selected period is outside the run calendar", 422)
+            if entry["end_period"] - entry["start_period"] + 1 != session.duration_periods:
+                raise RunServiceError(
+                    "Session duration changed. Generate a new run before editing."
+                )
+            placement = SessionPlacement(
+                replace(session, faculty_id=member.id), day, entry["start_period"]
+            )
+            placements.append(placement)
+            if room_value := entry.get("room"):
+                room = rooms.get(room_value) or rooms_by_name.get(room_value)
+                if room is None:
+                    raise RunServiceError("A room changed. Generate a new run before editing.")
+                entry["room"] = room.code
+                assignments.append(RoomAssignment(placement, domain_rooms[room.id]))
+
+        validation = validate_timetable(
+            Timetable(tuple(placements), tuple(assignments)),
+            timetable_input=replace(
+                original_input, sessions=tuple(sessions[entry["session_id"]] for entry in entries)
+            ),
+            config=config,
+        )
+        violations = [
+            {"reason": item.reason.value, "message": item.message} for item in validation.violations
+        ]
+        violations.extend(
+            {
+                "reason": ", ".join(reason.value for reason in conflict.reasons),
+                "message": (
+                    f"{conflict.first_session_id} conflicts with {conflict.second_session_id}"
+                ),
+            }
+            for conflict in validation.conflicts
+        )
+        return validation, violations
+
+    def edit(self, run_id: str, edits: list[dict], *, user) -> TimetableRun:
         source = TimetableRun.objects.filter(id=run_id).first()
         if source is None:
             raise RunServiceError(f"Run {run_id} not found", 404)
@@ -194,36 +309,47 @@ class DjangoRunService:
             else json.loads(source.result_json)
         )
         entries_by_id = {entry["session_id"]: entry for entry in result.get("entries", [])}
-        rooms = {room.code: room for room in Room.objects.all()}
-        faculty = {member.employee_id: member for member in Faculty.objects.all()}
+        editable_ids = {entry["session_id"] for entry in scoped_result(user, result)["entries"]}
+        if any(edit["session_id"] not in editable_ids for edit in edits):
+            raise RunServiceError("One or more sessions are outside your timetable scope", 403)
+
+        rooms = {room.code: room for room in Room.objects.filter(is_active=True)}
+        faculty = {member.employee_id: member for member in Faculty.objects.filter(is_active=True)}
+        allowed_faculty = set(
+            scope_queryset(Faculty.objects.filter(is_active=True), user).values_list(
+                "employee_id", flat=True
+            )
+        )
         for edit in edits:
-            entry = entries_by_id.get(edit["session_id"])
-            if entry is None:
-                raise RunServiceError(f"Session {edit['session_id']} is not in run {run_id}", 404)
+            entry = entries_by_id[edit["session_id"]]
             room_code = edit.get("room")
             faculty_code = edit.get("faculty_code")
             if room_code is not None and room_code not in rooms:
                 raise RunServiceError(f"Unknown room code {room_code!r}", 422)
-            if faculty_code is not None and faculty_code not in faculty:
-                raise RunServiceError(f"Unknown faculty code {faculty_code!r}", 422)
-            duration = entry["end_period"] - entry["start_period"]
-            entry.update(
-                day=edit["day"],
-                start_period=edit["start_period"],
-                end_period=edit["start_period"] + duration,
-                room=rooms[room_code].name if room_code is not None else None,
-            )
-            if faculty_code is not None:
+            if faculty_code is not None and faculty_code != entry.get("faculty_code"):
+                if faculty_code not in allowed_faculty:
+                    raise RunServiceError("Replacement faculty is outside your scope", 422)
                 member = faculty[faculty_code]
                 entry.update(
                     faculty=member.name,
                     faculty_code=member.employee_id,
                     faculty_designation=member.designation,
                 )
-        violations = conflicts_in_entries(list(entries_by_id.values()))
+            duration = entry["end_period"] - entry["start_period"]
+            entry.update(
+                day=edit["day"],
+                start_period=edit["start_period"],
+                end_period=edit["start_period"] + duration,
+                room=room_code,
+            )
+
+        validation, violations = self._validate_edited_result(run_id, result, rooms, faculty)
+        source_dir = self.files_dir(run_id)
+        result.pop("score_report", None)
+        result.pop("diagnostics", None)
         result["validation"] = {
-            "is_valid": not violations,
-            "conflicts": len(violations),
+            "is_valid": validation.is_valid,
+            "conflicts": len(validation.conflicts),
             "violations": violations,
         }
         now = datetime.now(UTC)
@@ -240,8 +366,9 @@ class DjangoRunService:
             solver_status=source.solver_status,
             cancel_requested=False,
             error_summary=(
-                None if not violations
-                else f"{len(violations)} scheduling conflict(s) introduced by manual edit."
+                None
+                if not violations
+                else f"{len(violations)} hard-rule failure(s) in the edited timetable."
             ),
             log=f"Derived from run {run_id} via manual edit\n",
             result_json=result,
@@ -250,7 +377,6 @@ class DjangoRunService:
             source_run_id=run_id,
             is_edited=True,
         )
-        source_dir = self.files_dir(run_id)
         new_dir = self.files_dir(new_id)
         new_dir.mkdir(parents=True, exist_ok=True)
         carried = []

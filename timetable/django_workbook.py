@@ -38,10 +38,23 @@ def import_workbook_django(data: bytes) -> ImportResult:
 
     try:
         with transaction.atomic():
-            # Login accounts survive data-workbook replacement. Clear their
-            # optional school scope before schools are removed; global admins
-            # can reassign school admins after the new workbook is imported.
-            User.objects.exclude(school_id=None).update(school_id=None)
+            school_codes = dict(School.objects.values_list("id", "code"))
+            account_scopes = [
+                (user_id, school_codes[school_id])
+                for user_id, school_id in User.objects.select_for_update().exclude(school_id=None)
+                .values_list("id", "school_id")
+            ]
+            missing = {code for _, code in account_scopes} - {
+                row["code"] for row in records("Schools")
+            }
+            if missing:
+                return ImportResult(ok=False, issues=[ImportIssue(
+                    "Schools", None, "code",
+                    f"Schools with login accounts must be retained: {', '.join(sorted(missing))}",
+                )])
+            User.objects.filter(id__in=[user_id for user_id, _ in account_scopes]).update(
+                school_id=None
+            )
             for model in (
                 SessionLock,
                 GroupBlockedSlot,
@@ -67,6 +80,8 @@ def import_workbook_django(data: bytes) -> ImportResult:
                 )
                 for row in records("Schools")
             }
+            for user_id, school_code in account_scopes:
+                User.objects.filter(id=user_id).update(school_id=schools[school_code].id)
             courses = {
                 row["code"]: Course.objects.create(
                     code=row["code"], name=row["name"], school=schools[row["school_code"]],

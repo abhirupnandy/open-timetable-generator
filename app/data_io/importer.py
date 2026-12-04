@@ -503,20 +503,34 @@ def validate(parsed: dict[str, list[tuple[int, Record]]]) -> list[ImportIssue]:
 # ---------------------------------------------------------------------------
 
 
+class _MissingAccountSchools(ValueError):
+    pass
+
+
 def _replace_all(db: Session, parsed: dict[str, list[tuple[int, Record]]]) -> dict[str, int]:
     now = datetime.now(UTC)
     stamp = {"created_at": now, "updated_at": now}
     # Accounts are retained across imports. Preserve their school scope by
-    # school name while replacing the scheduling catalogue.
-    account_scopes = dict(
-        db.execute(
-            text(
-                "SELECT users.id, schools.name FROM users "
-                "JOIN schools ON schools.id = users.school_id WHERE users.school_id IS NOT NULL"
-            )
-        ).all()
+    # school code while replacing the scheduling catalogue.
+    account_query = (
+        "SELECT users.id, schools.code FROM users "
+        "JOIN schools ON schools.id = users.school_id"
     )
-    db.execute(text("UPDATE users SET school_id = NULL WHERE school_id IS NOT NULL"))
+    if db.get_bind().dialect.name == "postgresql":
+        account_query += " FOR UPDATE OF users"
+    account_scopes = dict(db.execute(text(account_query)).all())
+    missing = set(account_scopes.values()) - {record["code"] for _, record in parsed["Schools"]}
+    if missing:
+        raise _MissingAccountSchools(
+            f"Schools with login accounts must be retained: {', '.join(sorted(missing))}"
+        )
+    if account_scopes:
+        db.execute(
+            text("UPDATE users SET school_id = NULL WHERE id = :id"),
+            [{"id": user_id} for user_id in account_scopes],
+        )
+
+    db.execute(text("DELETE FROM room_allocations"))
 
     for model in (
         SessionLock,
@@ -533,9 +547,6 @@ def _replace_all(db: Session, parsed: dict[str, list[tuple[int, Record]]]) -> di
         if model is AcademicGroup:
             db.query(AcademicGroup).update({AcademicGroup.parent_group_id: None})
         db.execute(delete(model))
-    # Room allocations are owned by the Django compatibility mapping and are
-    # not part of the SQLAlchemy scheduling model, but reference rooms/schools.
-    db.execute(text("DELETE FROM room_allocations"))
     db.flush()
 
     def records(name: str) -> list[Record]:
@@ -548,13 +559,11 @@ def _replace_all(db: Session, parsed: dict[str, list[tuple[int, Record]]]) -> di
         )
     db.add_all(schools.values())
     db.flush()
-    for user_id, school_name in account_scopes.items():
-        school = next((item for item in schools.values() if item.name == school_name), None)
-        if school is not None:
-            db.execute(
-                text("UPDATE users SET school_id = :school_id WHERE id = :user_id"),
-                {"school_id": school.id, "user_id": user_id},
-            )
+    for user_id, school_code in account_scopes.items():
+        db.execute(
+            text("UPDATE users SET school_id = :school_id WHERE id = :user_id"),
+            {"school_id": schools[school_code].id, "user_id": user_id},
+        )
 
     courses = {}
     for record in records("Courses"):
@@ -731,6 +740,9 @@ def import_workbook(db: Session, data: bytes) -> ImportResult:
     try:
         counts = _replace_all(db, parsed)
         db.commit()
+    except _MissingAccountSchools as exc:
+        db.rollback()
+        return ImportResult(ok=False, issues=[ImportIssue("Schools", None, "code", str(exc))])
     except IntegrityError as exc:
         db.rollback()
         logger.exception("Workbook import failed with a database constraint error")

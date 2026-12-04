@@ -86,6 +86,16 @@ def scoped_result(user, result: Mapping) -> dict:
     own_courses = set(
         Course.objects.filter(school_id__in=school_ids).values_list("code", flat=True)
     )
+    if user.role == "FACULTY":
+        member = Faculty.objects.filter(
+            employee_id=user.faculty_employee_id, is_active=True
+        ).first()
+        entries = [
+            entry
+            for entry in result.get("entries") or []
+            if member is not None and entry.get("faculty_code") == member.employee_id
+        ]
+        result = {**result, "entries": entries, "scope": "faculty"}
     return limit_to_courses(result, own_courses)
 
 
@@ -111,7 +121,14 @@ def limit_to_courses(result: Mapping, course_codes: set[str]) -> dict:
         if block.get("group_code") in groups
     ]
     scoped = {**result, "entries": entries, "group_parents": parents, "calendar": calendar}
-    scoped.pop("score_report", None)
+    for field in ("score_report", "diagnostics"):
+        scoped.pop(field, None)
+    if validation := scoped.get("validation"):
+        scoped["validation"] = {
+            "is_valid": validation["is_valid"],
+            "conflicts": 0,
+            "violations": [],
+        }
     return scoped
 
 

@@ -17,6 +17,14 @@ class SchedulingRoom:
     room_type: RoomType
     capacity: int
     is_shared: bool = False
+    school_id: int | None = None
+    allocated_school_ids: tuple[int, ...] = ()
+
+    def is_accessible_to(self, school_id: int | None) -> bool:
+        return (
+            school_id is None or self.is_shared or school_id == self.school_id
+            or school_id in self.allocated_school_ids
+        )
 
     def __post_init__(self) -> None:
         if self.id <= 0:

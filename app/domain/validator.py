@@ -38,6 +38,7 @@ class HardViolationReason(StrEnum):
     ROOM_CAPACITY = "ROOM_CAPACITY"
     ONLINE_WITH_ROOM = "ONLINE_WITH_ROOM"
     IN_PERSON_WITHOUT_ROOM = "IN_PERSON_WITHOUT_ROOM"
+    ROOM_OUTSIDE_SCHOOL = "ROOM_OUTSIDE_SCHOOL"
     ROOM_UNAVAILABLE = "ROOM_UNAVAILABLE"
     FACULTY_UNAVAILABLE = "FACULTY_UNAVAILABLE"
     BLOCKED_SLOT = "BLOCKED_SLOT"
@@ -49,6 +50,7 @@ class HardViolationReason(StrEnum):
     ACROSS_LUNCH = "ACROSS_LUNCH"
     FACULTY_MAX_CONSECUTIVE = "FACULTY_MAX_CONSECUTIVE"
     STUDENT_MAX_CONSECUTIVE = "STUDENT_MAX_CONSECUTIVE"
+    MAX_SUBJECT_SESSIONS_PER_DAY = "MAX_SUBJECT_SESSIONS_PER_DAY"
     ROLE_RESTRICTION = "ROLE_RESTRICTION"
 
 
@@ -204,6 +206,10 @@ def _rule_violations(
             )
 
         if room is not None:
+            school_id = (timetable_input.course_school_ids or {}).get(session.course_id)
+            if not room.is_accessible_to(school_id):
+                add(HardViolationReason.ROOM_OUTSIDE_SCHOOL,
+                    f"{sid}: room {room.id} is unavailable to the course's school", sid)
             if (
                 session.required_room_type is not None
                 and room.room_type.value != session.required_room_type
@@ -375,6 +381,20 @@ def _rule_violations(
         check_consecutive(
             occupancy, student_max.max_periods, HardViolationReason.STUDENT_MAX_CONSECUTIVE, "group"
         )
+
+    subject_max = config.constraints.max_subject_sessions_per_day
+    if subject_max.mode == ConstraintMode.HARD:
+        counts = Counter(
+            (p.session.subject_id, p.session.academic_group_id, p.day)
+            for p in timetable.placements
+        )
+        for (subject, group, day), count in counts.items():
+            if count > subject_max.max_sessions:
+                add(
+                    HardViolationReason.MAX_SUBJECT_SESSIONS_PER_DAY,
+                    f"subject {subject}, group {group} on {day}: "
+                    f"{count} sessions > {subject_max.max_sessions}",
+                )
 
     return violations
 

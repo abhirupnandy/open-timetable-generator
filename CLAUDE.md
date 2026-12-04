@@ -83,7 +83,7 @@ Other entry points: `uv run python -m app.run_timetable [--config my.toml --outp
 - `app/[[...slug]]/page.tsx` → `app/LegacyShell.tsx` mounts the client-side SPA in `src/App.tsx`. Routing is client-side with views in `src/views/`, the API client in `src/lib/api.ts`, and types in `src/lib/types.ts`.
 - **Read `frontend/AGENTS.md` before any Next.js work.** This Next.js version has breaking changes compared with older releases, and the docs are in `frontend/node_modules/next/dist/docs/`. `next dev` regenerates that file.
 - Tests use Vitest + Testing Library in `src/app.test.tsx` and `src/lib/*.test.ts`, with fixtures in `src/test/`.
-- `django_project/urls.py` still has a catch-all that serves `frontend/dist`. That is legacy, because Next serves the UI now.
+- Next.js serves the UI, and Django serves the API and health endpoint.
 
 ## Conventions and gotchas
 

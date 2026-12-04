@@ -95,7 +95,7 @@ export function Timetable() {
               {succeeded.map((item) => (
                 <option key={item.id} value={item.id}>
                   {formatDateTime(item.started_at)}
-                  {isStaff ? ` · ${item.total_weighted_penalty}` : ""}
+                  {isStaff && item.total_weighted_penalty != null ? ` · ${item.total_weighted_penalty}` : ""}
                 </option>
               ))}
             </select>
@@ -153,7 +153,7 @@ function GridSection({
   const rooms = useQuery({ queryKey: ["rooms"], queryFn: () => api.rooms(), enabled: !facultyOnly });
   const faculty = useQuery({ queryKey: ["faculty"], queryFn: () => api.faculty(), enabled: !facultyOnly });
 
-  const shown = applyPendingEdits(entries, pendingEdits, rooms.data ?? []);
+  const shown = applyPendingEdits(entries, pendingEdits);
   const periods = shown.reduce((sum, entry) => sum + entry.end_period - entry.start_period + 1, 0);
   const days = new Set(shown.map((entry) => entry.day)).size;
 
@@ -165,7 +165,7 @@ function GridSection({
       const invalid = newRun.result?.validation.is_valid === false;
       toast(
         invalid
-          ? `New run saved with ${newRun.result!.validation.conflicts} conflict(s) — it can't be published until fixed.`
+          ? "New run saved with hard constraint failures. Review it in Run history."
           : "New run saved from your edits.",
         invalid ? "bad" : "",
       );
