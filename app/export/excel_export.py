@@ -39,6 +39,7 @@ from app.export.layout import (
     entries_for,
     entry_sort_key,
     faculty_loads,
+    has_schools,
     period_range,
 )
 
@@ -81,6 +82,7 @@ MUTED = InlineFont(color="595959", sz=9)
 
 # List columns: (header, width, value(entry, calendar)).
 LIST_COLUMNS = {
+    "school": ("School", 22, lambda e, c: e.school),
     "day": ("Day", 12, lambda e, c: day_title(e.day.value)),
     "time": ("Time", 14, lambda e, c: c.time_range(e.start_period, e.end_period)),
     "periods": ("Periods", 10, lambda e, c: period_range(e.start_period, e.end_period)),
@@ -217,8 +219,13 @@ def _write_list(
     subtitle: str = "",
     columns: Sequence[str] = ALL_LIST_COLUMNS,
 ) -> None:
-    """A readable list of sessions, banded by day."""
+    """A readable list of sessions, banded by day.
 
+    The School column is left out when the entries carry no school names.
+    """
+
+    if not has_schools(entries):
+        columns = [name for name in columns if name != "school"]
     specs = [LIST_COLUMNS[name] for name in columns]
     header_row = _write_title(worksheet, title, subtitle, len(specs))
     _write_header(worksheet, header_row, [spec[0] for spec in specs])
@@ -282,7 +289,12 @@ def _write_load_sheet(
     """Teaching periods per day and per week for every faculty member."""
 
     days = list(calendar.days)
+    with_school = has_schools(entries)
+    lead = ["School"] if with_school else []
+    # Columns before the per-day counts (School?, Employee ID, Faculty, Designation).
+    fixed = len(lead) + 3
     headers = [
+        *lead,
         "Employee ID",
         "Faculty",
         "Designation",
@@ -304,6 +316,7 @@ def _write_load_sheet(
     for index, load in enumerate(loads):
         row += 1
         values = [
+            *([load.school] if with_school else []),
             load.employee_id,
             load.name,
             designation_label(load.designation) if load.designation else "",
@@ -315,17 +328,18 @@ def _write_load_sheet(
         for column, value in enumerate(values, start=1):
             cell = worksheet.cell(row, column, value)
             cell.border = BORDER
-            if column > 3:
+            if column > fixed:
                 cell.alignment = Alignment(horizontal="center")
             if index % 2:
                 cell.fill = BAND_FILL
-        worksheet.cell(row, 4 + len(days)).font = Font(bold=True)
+        worksheet.cell(row, fixed + 1 + len(days)).font = Font(bold=True)
 
+    last_row = row
     if loads:
         row += 1
-        worksheet.cell(row, 2, "Total").font = Font(bold=True)
+        worksheet.cell(row, fixed - 1, "Total").font = Font(bold=True)
         first, last = header_row + 1, row - 1
-        for column in range(4, len(headers) + 1):
+        for column in range(fixed + 1, len(headers) + 1):
             letter = get_column_letter(column)
             function = "MAX" if headers[column - 1] == "Busiest day" else "SUM"
             cell = worksheet.cell(row, column, f"={function}({letter}{first}:{letter}{last})")
@@ -335,9 +349,13 @@ def _write_load_sheet(
             worksheet.cell(row, column).fill = TOTAL_FILL
             worksheet.cell(row, column).border = BORDER
 
-    for column, width in enumerate([14, 28, 14, *([7] * len(days)), 12, 12, 10], start=1):
+    widths = [*([22] if with_school else []), 14, 28, 14, *([7] * len(days)), 12, 12, 10]
+    for column, width in enumerate(widths, start=1):
         worksheet.column_dimensions[get_column_letter(column)].width = width
-    worksheet.freeze_panes = worksheet.cell(header_row + 1, 3)
+    worksheet.freeze_panes = worksheet.cell(header_row + 1, fixed)
+    if loads:
+        last_column = get_column_letter(len(headers))
+        worksheet.auto_filter.ref = f"A{header_row}:{last_column}{last_row}"
     _page_setup(worksheet, title_rows=f"{header_row}:{header_row}")
 
 

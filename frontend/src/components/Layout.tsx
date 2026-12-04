@@ -104,7 +104,7 @@ function UserBox() {
 
 export function Layout({ children }: { children: ReactNode }) {
   const [open, setOpen] = useState(false);
-  const { isStaff, isAdmin } = useAuth();
+  const { isStaff, isGlobalAdmin } = useAuth();
 
   return (
     <MenuContext.Provider value={() => setOpen((value) => !value)}>
@@ -128,7 +128,7 @@ export function Layout({ children }: { children: ReactNode }) {
                     {RESOURCES[key].label}
                   </NavLink>
                 ))}
-                {isAdmin && (
+                {isGlobalAdmin && (
                   <>
                     <div className="nav-section">Administration</div>
                     <NavLink to="/users">User accounts</NavLink>

@@ -18,10 +18,22 @@ def _build_examples() -> dict[str, list[dict[str, object]]]:
         ("SOM", "School of Management"),
         ("SOH", "School of Humanities"),
     ]
-    rows: dict[str, list[dict[str, object]]] = {name: [] for name in (
-        "Schools", "Courses", "Faculty", "Rooms", "Subjects", "Groups",
-        "Assignments", "Unavailability", "GroupBlockedSlots", "SessionLocks",
-    )}
+    rows: dict[str, list[dict[str, object]]] = {
+        name: []
+        for name in (
+            "Schools",
+            "Courses",
+            "Faculty",
+            "Rooms",
+            "Subjects",
+            "Groups",
+            "Assignments",
+            "Unavailability",
+            "GroupBlockedSlots",
+            "SessionLocks",
+            "RoomAllocations",
+        )
+    }
     rows["Schools"] = [{"code": code, "name": name, "is_active": True} for code, name in schools]
 
     courses = [
@@ -33,8 +45,14 @@ def _build_examples() -> dict[str, list[dict[str, object]]]:
         ("PSY", "Bachelor of Psychology", "SOH", 3, 6),
     ]
     rows["Courses"] = [
-        {"code": code, "name": name, "school_code": school, "duration_years": years,
-         "total_semesters": semesters, "is_active": True}
+        {
+            "code": code,
+            "name": name,
+            "school_code": school,
+            "duration_years": years,
+            "total_semesters": semesters,
+            "is_active": True,
+        }
         for code, name, school, years, semesters in courses
     ]
 
@@ -53,49 +71,174 @@ def _build_examples() -> dict[str, list[dict[str, object]]]:
         ("HUM004", "Ishaan Roy", "PHD_SCHOLAR", "SOH", "ANY", None),
     ]
     rows["Faculty"] = [
-        {"employee_id": employee, "name": name, "email": f"{employee.lower()}@example.edu",
-         "designation": designation, "time_preference": preference,
-         "preferred_day_off": day_off, "school_code": school, "is_active": True}
+        {
+            "employee_id": employee,
+            "name": name,
+            "email": f"{employee.lower()}@example.edu",
+            "designation": designation,
+            "time_preference": preference,
+            "preferred_day_off": day_off,
+            # A PhD scholar who only teaches early in the week.
+            "allowed_days": ["MONDAY", "TUESDAY", "WEDNESDAY"] if employee == "HUM004" else None,
+            "school_code": school,
+            "is_active": True,
+        }
         for employee, name, designation, school, preference, day_off in faculty
     ]
 
-    room_types = [("LH", "LECTURE_HALL", 120), ("CR", "CLASSROOM", 60), ("LAB", "COMPUTER_LAB", 35), ("SP", "SPECIAL_LAB", 35)]
+    room_types = [
+        ("LH", "LECTURE_HALL", 120),
+        ("CR", "CLASSROOM", 60),
+        ("LAB", "COMPUTER_LAB", 35),
+        ("SP", "SPECIAL_LAB", 35),
+    ]
     for school, _ in schools:
         prefix = school[-1]
         for index, (kind, room_type, capacity) in enumerate(room_types, start=1):
-            rows["Rooms"].append({"code": f"{prefix}-{kind}{index:02d}", "name": f"{school} {kind} room {index}", "room_type": room_type, "capacity": capacity, "school_code": school, "is_shared": kind == "LH" and school == "SOET", "is_active": True})
+            rows["Rooms"].append(
+                {
+                    "code": f"{prefix}-{kind}{index:02d}",
+                    "name": f"{school} {kind} room {index}",
+                    "room_type": room_type,
+                    "capacity": capacity,
+                    "school_code": school,
+                    "is_shared": kind == "LH" and school == "SOET",
+                    "is_active": True,
+                }
+            )
 
     subjects = [
-        ("CS", "Programming and Data Structures", "LECTURE"), ("CSL", "Programming Lab", "LAB"),
-        ("EC", "Digital Electronics", "LECTURE"), ("ECL", "Electronics Lab", "LAB"),
-        ("MG", "Principles of Management", "LECTURE"), ("MGT", "Management Tutorial", "TUTORIAL"),
-        ("MK", "Marketing Management", "LECTURE"), ("EN", "English Literature", "LECTURE"),
-        ("ENT", "Literary Analysis Tutorial", "TUTORIAL"), ("PS", "Foundations of Psychology", "LECTURE"),
-        ("PSL", "Psychology Methods Lab", "LAB"), ("ST", "Statistics for Social Science", "LECTURE"),
+        ("CS", "Programming and Data Structures", "LECTURE"),
+        ("CSL", "Programming Lab", "LAB"),
+        ("EC", "Digital Electronics", "LECTURE"),
+        ("ECL", "Electronics Lab", "LAB"),
+        ("MG", "Principles of Management", "LECTURE"),
+        ("MGT", "Management Tutorial", "TUTORIAL"),
+        ("MK", "Marketing Management", "LECTURE"),
+        ("EN", "English Literature", "LECTURE"),
+        ("ENT", "Literary Analysis Tutorial", "TUTORIAL"),
+        ("PS", "Foundations of Psychology", "LECTURE"),
+        ("PSL", "Psychology Methods Lab", "LAB"),
+        ("ST", "Statistics for Social Science", "LECTURE"),
     ]
-    rows["Subjects"] = [{"code": code, "name": name, "subject_type": kind, "is_active": True} for code, name, kind in subjects]
+    rows["Subjects"] = [
+        {"code": code, "name": name, "subject_type": kind, "is_active": True}
+        for code, name, kind in subjects
+    ]
 
-    course_faculty = {"CSE": "ENG001", "ECE": "ENG002", "MBA": "MGT001", "BBA": "MGT002", "ENG": "HUM001", "PSY": "HUM002"}
-    course_subjects = {"CSE": ("CS", "CSL"), "ECE": ("EC", "ECL"), "MBA": ("MG", "MK"), "BBA": ("MG", "MGT"), "ENG": ("EN", "ENT"), "PSY": ("PS", "PSL")}
-    for course, _, school, *_ in courses:
+    course_faculty = {
+        "CSE": "ENG001",
+        "ECE": "ENG002",
+        "MBA": "MGT001",
+        "BBA": "MGT002",
+        "ENG": "HUM001",
+        "PSY": "HUM002",
+    }
+    course_subjects = {
+        "CSE": ("CS", "CSL"),
+        "ECE": ("EC", "ECL"),
+        "MBA": ("MG", "MK"),
+        "BBA": ("MG", "MGT"),
+        "ENG": ("EN", "ENT"),
+        "PSY": ("PS", "PSL"),
+    }
+    for course, *_ in courses:
         group = f"{course}-Y1-A"
-        rows["Groups"].append({"code": group, "name": f"{course} Year 1 Section A", "group_type": "GROUP", "course_code": course, "parent_group_code": None, "capacity": 50, "is_active": True})
+        rows["Groups"].append(
+            {
+                "code": group,
+                "name": f"{course} Year 1 Section A",
+                "group_type": "GROUP",
+                "course_code": course,
+                "parent_group_code": None,
+                "capacity": 50,
+                "is_active": True,
+            }
+        )
         batch1, batch2 = f"{group}-B1", f"{group}-B2"
         for batch in (batch1, batch2):
-            rows["Groups"].append({"code": batch, "name": f"{batch} practical batch", "group_type": "BATCH", "course_code": course, "parent_group_code": group, "capacity": 25, "is_active": True})
+            rows["Groups"].append(
+                {
+                    "code": batch,
+                    "name": f"{batch} practical batch",
+                    "group_type": "BATCH",
+                    "course_code": course,
+                    "parent_group_code": group,
+                    "capacity": 25,
+                    "is_active": True,
+                }
+            )
         lecture, practical = course_subjects[course]
         teacher = course_faculty[course]
-        rows["Assignments"].extend([
-            {"subject_code": lecture, "group_code": group, "faculty_employee_id": teacher, "sessions_per_week": 3, "duration_periods": 1, "mode": "IN_PERSON", "required_room_type": "CLASSROOM"},
-            {"subject_code": practical, "group_code": batch1, "faculty_employee_id": teacher, "sessions_per_week": 1, "duration_periods": 2, "mode": "IN_PERSON", "required_room_type": "COMPUTER_LAB" if practical.endswith("L") else "CLASSROOM"},
-            {"subject_code": practical, "group_code": batch2, "faculty_employee_id": teacher, "sessions_per_week": 1, "duration_periods": 2, "mode": "IN_PERSON", "required_room_type": "COMPUTER_LAB" if practical.endswith("L") else "CLASSROOM"},
-        ])
+        rows["Assignments"].extend(
+            [
+                {
+                    "subject_code": lecture,
+                    "group_code": group,
+                    "faculty_employee_id": teacher,
+                    "sessions_per_week": 3,
+                    "duration_periods": 1,
+                    "mode": "IN_PERSON",
+                    "required_room_type": "CLASSROOM",
+                },
+                {
+                    "subject_code": practical,
+                    "group_code": batch1,
+                    "faculty_employee_id": teacher,
+                    "sessions_per_week": 1,
+                    "duration_periods": 2,
+                    "mode": "IN_PERSON",
+                    "required_room_type": "COMPUTER_LAB"
+                    if practical.endswith("L")
+                    else "CLASSROOM",
+                },
+                {
+                    "subject_code": practical,
+                    "group_code": batch2,
+                    "faculty_employee_id": teacher,
+                    "sessions_per_week": 1,
+                    "duration_periods": 2,
+                    "mode": "IN_PERSON",
+                    "required_room_type": "COMPUTER_LAB"
+                    if practical.endswith("L")
+                    else "CLASSROOM",
+                },
+            ]
+        )
 
     rows["Unavailability"] = [
-        {"resource_type": "FACULTY", "resource_code": "ENG002", "day": "MONDAY", "start_period": 1, "end_period": 2, "reason": "Department meeting"},
-        {"resource_type": "FACULTY", "resource_code": "MGT002", "day": "FRIDAY", "start_period": 5, "end_period": 8, "reason": "Executive programme"},
-        {"resource_type": "ROOM", "resource_code": "T-LH01", "day": "FRIDAY", "start_period": 5, "end_period": 8, "reason": "Shared room booking"},
-        {"resource_type": "ROOM", "resource_code": "M-LAB03", "day": "WEDNESDAY", "start_period": 1, "end_period": 2, "reason": "Maintenance"},
+        {
+            "resource_type": "FACULTY",
+            "resource_code": "ENG002",
+            "day": "MONDAY",
+            "start_period": 1,
+            "end_period": 2,
+            "reason": "Department meeting",
+        },
+        {
+            "resource_type": "FACULTY",
+            "resource_code": "MGT002",
+            "day": "FRIDAY",
+            "start_period": 5,
+            "end_period": 8,
+            "reason": "Executive programme",
+        },
+        {
+            "resource_type": "ROOM",
+            "resource_code": "T-LH01",
+            "day": "FRIDAY",
+            "start_period": 5,
+            "end_period": 8,
+            "reason": "Shared room booking",
+        },
+        {
+            "resource_type": "ROOM",
+            "resource_code": "M-LAB03",
+            "day": "WEDNESDAY",
+            "start_period": 1,
+            "end_period": 2,
+            "reason": "Maintenance",
+        },
     ]
     rows["GroupBlockedSlots"] = [
         {"group_code": "CSE-Y1-A", "day": "WEDNESDAY", "period": 7, "label": "Sports"},
@@ -103,9 +246,27 @@ def _build_examples() -> dict[str, list[dict[str, object]]]:
         {"group_code": "ENG-Y1-A", "day": "FRIDAY", "period": 7, "label": "Literary society"},
     ]
     rows["SessionLocks"] = [
-        {"subject_code": "CS", "group_code": "CSE-Y1-A", "faculty_employee_id": None, "session_number": 1, "day": "TUESDAY", "start_period": 1, "room_code": "T-CR02"},
-        {"subject_code": "MG", "group_code": "MBA-Y1-A", "faculty_employee_id": None, "session_number": 1, "day": "MONDAY", "start_period": 3, "room_code": "M-CR02"},
+        {
+            "subject_code": "CS",
+            "group_code": "CSE-Y1-A",
+            "faculty_employee_id": None,
+            "session_number": 1,
+            "day": "TUESDAY",
+            "start_period": 1,
+            "room_code": "T-CR02",
+        },
+        {
+            "subject_code": "MG",
+            "group_code": "MBA-Y1-A",
+            "faculty_employee_id": None,
+            "session_number": 1,
+            "day": "MONDAY",
+            "start_period": 3,
+            "room_code": "M-CR02",
+        },
     ]
+    # The engineering school lends a lecture hall to the humanities school.
+    rows["RoomAllocations"] = [{"room_code": "T-LH01", "school_code": "SOH", "is_active": True}]
     return rows
 
 

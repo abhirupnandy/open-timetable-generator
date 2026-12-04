@@ -9,11 +9,10 @@ from django.views.decorators.csrf import csrf_exempt
 from app.core.config import settings
 from app.core.security import create_token, hash_password, read_token, verify_password
 from app.domain.timetable_views import designation_label
-from records.models import Faculty
-from records.models import School
-from .scope import scope_queryset
+from records.models import Faculty, School
 
 from .models import User
+from .scope import scope_queryset
 
 COOKIE_NAME = "tt_session"
 
@@ -27,9 +26,11 @@ def _body(request) -> dict:
 
 def _user_payload(user: User) -> dict:
     faculty = None
+    effective_school_id = user.school_id
     if user.faculty_employee_id:
         member = Faculty.objects.filter(employee_id=user.faculty_employee_id).first()
         if member:
+            effective_school_id = effective_school_id or member.school_id
             faculty = {
                 "employee_id": member.employee_id,
                 "name": member.name,
@@ -42,9 +43,12 @@ def _user_payload(user: User) -> dict:
         "full_name": user.full_name,
         "role": user.role,
         "faculty_employee_id": user.faculty_employee_id,
-        "school_id": user.school_id,
-        "school_name": School.objects.filter(id=user.school_id).values_list("name", flat=True).first()
-        if user.school_id else None,
+        "school_id": effective_school_id,
+        "school_name": School.objects.filter(id=effective_school_id)
+        .values_list("name", flat=True)
+        .first()
+        if effective_school_id
+        else None,
         "faculty": faculty,
         "is_active": user.is_active,
         "last_login_at": user.last_login_at.isoformat() if user.last_login_at else None,
@@ -126,8 +130,10 @@ def login(request):
         return JsonResponse({"detail": "Method not allowed"}, status=405)
     data = _body(request)
     user = User.objects.filter(username__iexact=str(data.get("username", "")).strip()).first()
-    if user is None or not user.is_active or not verify_password(
-        str(data.get("password", "")), user.password_hash
+    if (
+        user is None
+        or not user.is_active
+        or not verify_password(str(data.get("password", "")), user.password_hash)
     ):
         return JsonResponse({"detail": "Wrong username or password"}, status=401)
     user.last_login_at = datetime.now(UTC)
@@ -216,7 +222,9 @@ def users(request):
         return JsonResponse(_user_payload(user), status=201)
     if request.method != "GET":
         return JsonResponse({"detail": "Method not allowed"}, status=405)
-    return JsonResponse([_user_payload(user) for user in scope_queryset(User.objects.all(), current)], safe=False)
+    return JsonResponse(
+        [_user_payload(user) for user in scope_queryset(User.objects.all(), current)], safe=False
+    )
 
 
 @csrf_exempt
@@ -264,9 +272,7 @@ def faculty_accounts(request):
     from app.core.security import generate_password
 
     linked = set(
-        User.objects.exclude(faculty_employee_id=None).values_list(
-            "faculty_employee_id", flat=True
-        )
+        User.objects.exclude(faculty_employee_id=None).values_list("faculty_employee_id", flat=True)
     )
     now = datetime.now(UTC)
     created = []
@@ -274,9 +280,10 @@ def faculty_accounts(request):
     if current.school_id is not None:
         members = members.filter(school_id=current.school_id)
     for member in members:
-        if member.employee_id in linked or User.objects.filter(
-            username=member.employee_id
-        ).exists():
+        if (
+            member.employee_id in linked
+            or User.objects.filter(username=member.employee_id).exists()
+        ):
             continue
         generated = generate_password()
         User.objects.create(
@@ -295,6 +302,7 @@ def faculty_accounts(request):
                 "username": member.employee_id,
                 "full_name": member.name,
                 "email": member.email,
+                "school": member.school.name,
                 "password": generated,
             }
         )

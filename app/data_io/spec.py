@@ -18,7 +18,7 @@ from app.db.models.scheduling_rules import ResourceType, Weekday
 from app.db.models.subject import SubjectType
 from app.db.models.teaching_assignment import AssignmentMode
 
-Kind = Literal["text", "int", "bool", "enum", "ref"]
+Kind = Literal["text", "int", "bool", "enum", "ref", "days"]
 
 
 @dataclass(frozen=True)
@@ -98,6 +98,13 @@ SHEETS: tuple[Sheet, ...] = (
                 choices=_enum(Weekday),
                 description="Optional; used by the faculty_preferred_day_off soft constraint",
             ),
+            Column(
+                "allowed_days",
+                "days",
+                choices=_enum(Weekday),
+                description="Optional. Days this person may teach, separated by commas "
+                "(e.g. MONDAY, WEDNESDAY). Leave empty for every day.",
+            ),
             Column("school_code", "ref", required=True, ref_sheet="Schools"),
             ACTIVE,
         ),
@@ -155,11 +162,17 @@ SHEETS: tuple[Sheet, ...] = (
     ),
     Sheet(
         "Assignments",
-        "What is taught to whom, by whom, and how often. Use faculty_employee_id or faculty_name; the course is taken from the group.",
+        "What is taught to whom, by whom, and how often. The course is taken from the group.",
         (
             Column("subject_code", "ref", required=True, ref_sheet="Subjects"),
             Column("group_code", "ref", required=True, ref_sheet="Groups"),
-            Column("faculty_employee_id", "ref", required=True, ref_sheet="Faculty"),
+            Column(
+                "faculty_employee_id",
+                "ref",
+                required=True,
+                ref_sheet="Faculty",
+                description="Employee ID from the Faculty sheet (the exact name also works)",
+            ),
             Column("sessions_per_week", "int", required=True, min_value=1),
             Column("duration_periods", "int", required=True, min_value=1),
             Column("mode", "enum", required=True, choices=_enum(AssignmentMode)),
@@ -221,6 +234,23 @@ SHEETS: tuple[Sheet, ...] = (
             DAY,
             Column("start_period", "int", required=True, min_value=1),
             Column("room_code", "ref", ref_sheet="Rooms", description="Optional room"),
+        ),
+        optional=True,
+    ),
+    Sheet(
+        "RoomAllocations",
+        "Rooms lent to another school, which can then schedule sessions in them "
+        "(managed by global administrators).",
+        (
+            Column("room_code", "ref", required=True, ref_sheet="Rooms"),
+            Column(
+                "school_code",
+                "ref",
+                required=True,
+                ref_sheet="Schools",
+                description="School the room is lent to (not the room's own school)",
+            ),
+            ACTIVE,
         ),
         optional=True,
     ),

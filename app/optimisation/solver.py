@@ -233,7 +233,9 @@ def _mandatory_overlap_diagnostics(context: ModelContext, config: TimetableConfi
         diagnostic_solver.parameters.num_search_workers = 1
         status = diagnostic_solver.solve(diagnostic_model.model)
         if status in (cp_model.OPTIMAL, cp_model.FEASIBLE):
-            findings.append(f"Relaxing {label} constraints makes the model feasible; inspect {label} conflicts.")
+            findings.append(
+                f"Relaxing {label} constraints makes the model feasible; inspect {label} conflicts."
+            )
         elif status == cp_model.UNKNOWN:
             findings.append(f"Could not complete the {label} relaxation check within 3 seconds.")
     return findings

@@ -2,9 +2,9 @@
 
 from __future__ import annotations
 
-import json
 import threading
 import time
+from dataclasses import replace
 from datetime import UTC, datetime
 from pathlib import Path
 
@@ -16,7 +16,7 @@ from app.domain.validator import validate_timetable
 from app.export.csv_export import export_timetable_csv
 from app.export.excel_export import export_all
 from app.export.input_snapshot import write_input_snapshot
-from app.export.layout import calendar_from_input, group_block_rows
+from app.export.layout import calendar_from_input, entries_from_payload, group_block_rows
 from app.optimisation.score_report import (
     assignment_balance_report,
     build_score_report,
@@ -26,6 +26,7 @@ from app.optimisation.score_report import (
     write_score_report,
 )
 from app.optimisation.solver import InfeasibleTimetableError, SolveCancelledError, solve
+from records.models import Course
 from timetable.models import TimetableRun
 from timetable.services import build_timetable_input_from_django, load_render_metadata_from_django
 
@@ -42,19 +43,86 @@ def _log(run_id: str, message: str) -> None:
 
 
 def _payload(result, timetable_input, config, metadata) -> dict:
-    validation = validate_timetable(result.timetable, timetable_input.academic_group_parent_ids, timetable_input=timetable_input, config=config)
+    validation = validate_timetable(
+        result.timetable,
+        timetable_input.academic_group_parent_ids,
+        timetable_input=timetable_input,
+        config=config,
+    )
     score = build_score_report(result, timetable_input, config)
-    report = score_report_payload(score, result, headline_metrics(result.timetable, timetable_input, config), assignment_balance_report(result, timetable_input, config))
-    entries = view_entries_from_metadata(metadata, result.timetable)
+    report = score_report_payload(
+        score,
+        result,
+        headline_metrics(result.timetable, timetable_input, config),
+        assignment_balance_report(result, timetable_input, config),
+    )
+    schools = dict(Course.objects.values_list("code", "school__name"))
+    entries = tuple(
+        replace(entry, school=schools.get(entry.course_code) or "")
+        for entry in view_entries_from_metadata(metadata, result.timetable)
+    )
     codes = {i: v[0] for i, v in metadata[1].items()}
     times = timetable_input.period_times or {}
     data = {
         "score_report": report,
-        "validation": {"is_valid": validation.is_valid, "conflicts": len(validation.conflicts), "violations": [{"reason": v.reason.value, "message": v.message} for v in validation.violations[:100]]},
+        "validation": {
+            "is_valid": validation.is_valid,
+            "conflicts": len(validation.conflicts),
+            "violations": [
+                {"reason": v.reason.value, "message": v.message}
+                for v in validation.violations[:100]
+            ],
+        },
         "diagnostics": [str(item) for item in result.diagnostics],
-        "calendar": {"days": [day.value for day in timetable_input.days], "periods": [{"number": n, "start": f"{times[n][0] // 60:02d}:{times[n][0] % 60:02d}" if n in times else None, "end": f"{times[n][1] // 60:02d}:{times[n][1] % 60:02d}" if n in times else None} for n in range(1, timetable_input.periods_per_day + 1)], "lunch_after_period": timetable_input.lunch_after_period, "blocked_slots": [{"day": str(s.day), "period": s.period, "label": s.label} for s in config.calendar.blocked_slots], "group_blocked_slots": group_block_rows(timetable_input, {i: v[0] for i, v in metadata[1].items()}, config.hard.group_blocked_slots.enabled)},
-        "group_parents": {codes[i]: codes.get(parent) if parent is not None else None for i, parent in (timetable_input.academic_group_parent_ids or {}).items() if i in codes},
-        "entries": [{"session_id": e.session_id, "day": e.day.value, "start_period": e.start_period, "end_period": e.end_period, "subject": e.subject_name, "course_code": e.course_code, "course_name": e.course_name, "group_code": e.academic_group_code, "group_name": e.academic_group_name, "faculty": e.faculty_name, "faculty_code": e.faculty_code, "faculty_designation": e.faculty_designation, "room": e.room_name} for e in entries],
+        "calendar": {
+            "days": [day.value for day in timetable_input.days],
+            "periods": [
+                {
+                    "number": n,
+                    "start": f"{times[n][0] // 60:02d}:{times[n][0] % 60:02d}"
+                    if n in times
+                    else None,
+                    "end": f"{times[n][1] // 60:02d}:{times[n][1] % 60:02d}"
+                    if n in times
+                    else None,
+                }
+                for n in range(1, timetable_input.periods_per_day + 1)
+            ],
+            "lunch_after_period": timetable_input.lunch_after_period,
+            "blocked_slots": [
+                {"day": str(s.day), "period": s.period, "label": s.label}
+                for s in config.calendar.blocked_slots
+            ],
+            "group_blocked_slots": group_block_rows(
+                timetable_input,
+                {i: v[0] for i, v in metadata[1].items()},
+                config.hard.group_blocked_slots.enabled,
+            ),
+        },
+        "group_parents": {
+            codes[i]: codes.get(parent) if parent is not None else None
+            for i, parent in (timetable_input.academic_group_parent_ids or {}).items()
+            if i in codes
+        },
+        "entries": [
+            {
+                "session_id": e.session_id,
+                "day": e.day.value,
+                "start_period": e.start_period,
+                "end_period": e.end_period,
+                "subject": e.subject_name,
+                "course_code": e.course_code,
+                "course_name": e.course_name,
+                "group_code": e.academic_group_code,
+                "group_name": e.academic_group_name,
+                "faculty": e.faculty_name,
+                "faculty_code": e.faculty_code,
+                "faculty_designation": e.faculty_designation,
+                "room": e.room_name,
+                "school": e.school,
+            }
+            for e in entries
+        ],
     }
     return data
 
@@ -80,26 +148,75 @@ def execute_run(run_id: str, config, cancel_event: threading.Event, output_dir: 
         if not timetable_input.sessions:
             raise RuntimeError("There are no active teaching assignments to schedule.")
         _update(run_id, stage="solving")
-        _log(run_id, f"Loaded {len(timetable_input.sessions)} sessions and {len(timetable_input.rooms or ())} rooms; running CP-SAT")
+        _log(
+            run_id,
+            f"Loaded {len(timetable_input.sessions)} sessions and "
+            f"{len(timetable_input.rooms or ())} rooms; running CP-SAT",
+        )
         result = solve(SchedulingProblem(timetable_input), config, cancel_event=cancel_event)
         if cancel_event.is_set():
             raise RuntimeError("Run cancelled by request")
-        _update(run_id, stage="validating", solver_status=result.status, total_weighted_penalty=sum(p.weighted for p in result.penalties))
+        _update(
+            run_id,
+            stage="validating",
+            solver_status=result.status,
+            total_weighted_penalty=sum(p.weighted for p in result.penalties),
+        )
         data = _payload(result, timetable_input, config, metadata)
         _update(run_id, stage="exporting")
         run_dir.mkdir(parents=True, exist_ok=True)
-        entries = view_entries_from_metadata(metadata, result.timetable)
+        entries = entries_from_payload(data["entries"])
         write_score_report(data["score_report"], run_dir / "score_report.json")
         export_timetable_csv(entries, run_dir / "timetable_master.csv")
-        export_all(entries, run_dir, calendar=calendar_from_input(timetable_input, config.calendar.blocked_slots, data["calendar"]["group_blocked_slots"]), group_parents=data["group_parents"], summary_rows=summary_sheet_rows(data["score_report"]))
+        export_all(
+            entries,
+            run_dir,
+            calendar=calendar_from_input(
+                timetable_input,
+                config.calendar.blocked_slots,
+                data["calendar"]["group_blocked_slots"],
+            ),
+            group_parents=data["group_parents"],
+            summary_rows=summary_sheet_rows(data["score_report"]),
+        )
         files = [p.name for p in run_dir.iterdir() if p.is_file()]
-        _update(run_id, status="succeeded", stage="done", result_json=data, files_json=files, finished_at=datetime.now(UTC), elapsed_seconds=time.perf_counter() - started)
+        _update(
+            run_id,
+            status="succeeded",
+            stage="done",
+            result_json=data,
+            files_json=files,
+            finished_at=datetime.now(UTC),
+            elapsed_seconds=time.perf_counter() - started,
+        )
         _log(run_id, "Run completed successfully")
-    except (PreSolveError, EmptyDomainsError, InfeasibleTimetableError, SolveCancelledError, RuntimeError) as exc:
-        _update(run_id, status="failed", stage="failed", error_summary=str(exc).splitlines()[0], error_detail=str(exc), finished_at=datetime.now(UTC), elapsed_seconds=time.perf_counter() - started)
+    except (
+        PreSolveError,
+        EmptyDomainsError,
+        InfeasibleTimetableError,
+        SolveCancelledError,
+        RuntimeError,
+    ) as exc:
+        _update(
+            run_id,
+            status="failed",
+            stage="failed",
+            error_summary=str(exc).splitlines()[0],
+            error_detail=str(exc),
+            finished_at=datetime.now(UTC),
+            elapsed_seconds=time.perf_counter() - started,
+        )
         _log(run_id, f"FAILED: {exc}")
     except Exception as exc:
-        _update(run_id, status="failed", stage="failed", error_summary="Unexpected solver worker error", error_detail=f"{type(exc).__name__}: {exc}", finished_at=datetime.now(UTC), elapsed_seconds=time.perf_counter() - started)
+        _update(
+            run_id,
+            status="failed",
+            stage="failed",
+            error_summary="Unexpected solver worker error",
+            error_detail=f"{type(exc).__name__}: {exc}",
+            finished_at=datetime.now(UTC),
+            elapsed_seconds=time.perf_counter() - started,
+        )
         _log(run_id, f"FAILED: {type(exc).__name__}: {exc}")
     finally:
         heartbeat_stop.set()

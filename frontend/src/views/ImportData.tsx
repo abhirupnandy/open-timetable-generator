@@ -87,7 +87,7 @@ export function ImportData() {
               Blank template
             </a>
             <a className="button" href={api.sampleUrl} download>
-              Full sample (80 assignments)
+              Full sample (100 assignments)
             </a>
             <a className="button" href={api.exportUrl} download>
               Current data

@@ -13,10 +13,10 @@ def test_build_timetable_input_from_seeded_database(seeded_session_factory) -> N
             ).all()
         )
 
-    assert len(assignments) == 80
-    assert len(timetable_input.sessions) == 173
-    assert len(timetable_input.rooms or ()) == 16
-    assert len(timetable_input.academic_group_capacities or {}) == 48
+    assert len(assignments) == 100
+    assert len(timetable_input.sessions) == 176
+    assert len(timetable_input.rooms or ()) == 100
+    assert len(timetable_input.academic_group_capacities or {}) == 8
     assert all(session.duration_periods > 0 for session in timetable_input.sessions)
     assert timetable_input.faculty_designations is not None
     assert set(timetable_input.faculty_designations.values()) <= {

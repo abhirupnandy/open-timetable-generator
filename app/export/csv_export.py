@@ -28,6 +28,7 @@ def export_timetable_csv(
         "Academic Group Name",
         "Faculty",
         "Room",
+        "School",
     ]
 
     with output_path.open(
@@ -61,6 +62,7 @@ def export_timetable_csv(
                     "Academic Group Name": entry.academic_group_name,
                     "Faculty": entry.faculty_name,
                     "Room": entry.room_name or "ONLINE",
+                    "School": entry.school,
                 }
             )
 

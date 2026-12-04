@@ -5,8 +5,8 @@ from getpass import getpass
 
 from django.core.management.base import BaseCommand, CommandError
 
-from app.core.security import hash_password
 from accounts.models import User
+from app.core.security import hash_password
 from records.models import School
 
 
@@ -17,9 +17,7 @@ class Command(BaseCommand):
         parser.add_argument("--username")
         parser.add_argument("--full-name", default="")
         parser.add_argument("--school-id", type=int, help="Omit for a global administrator")
-        parser.add_argument(
-            "--role", choices=("ADMIN", "COORDINATOR"), default="ADMIN"
-        )
+        parser.add_argument("--role", choices=("ADMIN", "COORDINATOR"), default="ADMIN")
 
     def handle(self, *args, **options):
         username = (options.get("username") or input("Username: ")).strip()
@@ -52,4 +50,6 @@ class Command(BaseCommand):
             updated_at=now,
         )
         scope = "global" if school_id is None else f"school {school_id}"
-        self.stdout.write(self.style.SUCCESS(f"Created {options['role']} account '{username}' ({scope})."))
+        self.stdout.write(
+            self.style.SUCCESS(f"Created {options['role']} account '{username}' ({scope}).")
+        )

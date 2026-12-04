@@ -38,8 +38,8 @@ const EMPTY: Draft = {
 function downloadCsv(accounts: CreatedAccount[]) {
   const quote = (value: string) => `"${value.replace(/"/g, '""')}"`;
   const lines = [
-    "username,name,email,password",
-    ...accounts.map((item) => [item.username, item.full_name, item.email, item.password].map(quote).join(",")),
+    "username,name,email,school,password",
+    ...accounts.map((item) => [item.username, item.full_name, item.email, item.school, item.password].map(quote).join(",")),
   ];
   const url = URL.createObjectURL(new Blob([lines.join("\n")], { type: "text/csv" }));
   const link = document.createElement("a");

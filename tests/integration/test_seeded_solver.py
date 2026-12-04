@@ -62,12 +62,12 @@ def seeded(seeded_session_factory):
 def test_seeded_database_produces_timetable(seeded) -> None:
     assignments, timetable_input, result, *_ = seeded
 
-    assert len(assignments) == 80
-    assert len(timetable_input.sessions) == 173
-    assert len(result.timetable.placements) == 173
+    assert len(assignments) == 100
+    assert len(timetable_input.sessions) == 176
+    assert len(result.timetable.placements) == 176
 
     session_ids = {placement.session.id for placement in result.timetable.placements}
-    assert len(session_ids) == 173
+    assert len(session_ids) == 176
 
 
 def test_seeded_timetable_is_valid_and_scores_match(seeded) -> None:
@@ -91,8 +91,8 @@ def test_seeded_timetable_builds_view_entries(seeded) -> None:
     with factory() as db:
         entries = build_timetable_view_entries(db, result.timetable)
 
-    assert len(entries) == 173
-    assert len({entry.session_id for entry in entries}) == 173
+    assert len(entries) == 176
+    assert len({entry.session_id for entry in entries}) == 176
 
     for entry in entries:
         assert entry.subject_name
@@ -114,5 +114,5 @@ def test_seeded_problem_is_feasible_with_all_optional_constraints_disabled(
         timetable_input = build_timetable_input_from_db(db, config)
 
     result = solve(SchedulingProblem(timetable_input=timetable_input), config)
-    assert len(result.timetable.placements) == 173
+    assert len(result.timetable.placements) == 176
     assert result.penalties == ()

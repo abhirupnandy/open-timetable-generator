@@ -20,6 +20,7 @@ class TimetableViewEntry:
     room_name: str | None
     faculty_code: str = ""
     faculty_designation: str = ""
+    school: str = ""
 
     @property
     def faculty_key(self) -> str:

@@ -26,6 +26,9 @@ function fileLabel(file: string | { name: string; label: string }) {
     "timetable_by_day.xlsx": "Excel by day",
     "timetable_by_faculty.xlsx": "Excel by faculty",
     "timetable_by_room.xlsx": "Excel by room",
+    "grid_by_group.xlsx": "Grid by group",
+    "grid_by_faculty.xlsx": "Grid by faculty",
+    "grid_by_room.xlsx": "Grid by room",
   };
   return { name: file, label: labels[file] ?? file.replace(/_/g, " ") };
 }

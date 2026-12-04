@@ -6,8 +6,8 @@ from datetime import UTC, datetime
 from django.http import JsonResponse
 from django.views.decorators.csrf import csrf_exempt
 
-from accounts.views import _token_user
 from accounts.scope import room_scope_queryset, scope_queryset, user_school_ids
+from accounts.views import _token_user
 
 from .models import (
     AcademicGroup,
@@ -80,10 +80,15 @@ def schools(request):
     if error:
         return error
     if request.method == "GET":
-        rows = School.objects.all()
-        if user.school_id is not None:
-            rows = rows.filter(id=user.school_id)
+        school_ids = user_school_ids(user)
+        rows = (
+            School.objects.all() if school_ids is None else School.objects.filter(id__in=school_ids)
+        )
         return JsonResponse([_school_payload(row) for row in rows], safe=False)
+    if user.role != "ADMIN" or user.school_id is not None:
+        return JsonResponse(
+            {"detail": "Only the global administrator can create schools"}, status=403
+        )
     data = _body(request)
     now = datetime.now(UTC)
     if request.method == "POST":
@@ -107,7 +112,8 @@ def school_detail(request, school_id: int):
     if error:
         return error
     row = School.objects.filter(id=school_id).first()
-    if user.school_id is not None and school_id != user.school_id:
+    school_ids = user_school_ids(user)
+    if school_ids is not None and school_id not in school_ids:
         row = None
     if row is None:
         return _not_found("School")
@@ -145,6 +151,9 @@ def faculty(request):
         school = School.objects.filter(id=data.get("school_id")).first()
         if school is None:
             return JsonResponse({"detail": "No school with the supplied school_id"}, status=404)
+        school_ids = user_school_ids(user)
+        if school_ids is not None and school.id not in school_ids:
+            return JsonResponse({"detail": "school_id is outside your school scope"}, status=403)
         try:
             row = Faculty.objects.create(
                 employee_id=str(data.get("employee_id", "")).strip(),
@@ -222,20 +231,28 @@ def room_allocations(request):
     if error:
         return error
     if user.role != "ADMIN" or user.school_id is not None:
-        return JsonResponse({"detail": "Only the global administrator can manage room allocations"}, status=403)
+        return JsonResponse(
+            {"detail": "Only the global administrator can manage room allocations"}, status=403
+        )
     if request.method == "GET":
         rows = RoomAllocation.objects.select_related("room", "school").all()
         return JsonResponse([_row_payload(row) for row in rows], safe=False)
     if request.method != "POST":
         return JsonResponse({"detail": "Method not allowed"}, status=405)
     data = _body(request)
-    if not Room.objects.filter(id=data.get("room_id")).exists() or not School.objects.filter(id=data.get("school_id")).exists():
+    if (
+        not Room.objects.filter(id=data.get("room_id")).exists()
+        or not School.objects.filter(id=data.get("school_id")).exists()
+    ):
         return JsonResponse({"detail": "A valid room_id and school_id are required"}, status=422)
     now = datetime.now(UTC)
     row = RoomAllocation.objects.create(
-        room_id=data["room_id"], school_id=data["school_id"],
-        allocated_by_user_id=user.id, is_active=bool(data.get("is_active", True)),
-        created_at=now, updated_at=now,
+        room_id=data["room_id"],
+        school_id=data["school_id"],
+        allocated_by_user_id=user.id,
+        is_active=bool(data.get("is_active", True)),
+        created_at=now,
+        updated_at=now,
     )
     return JsonResponse(_row_payload(row), status=201)
 
@@ -270,7 +287,8 @@ def resource_list(request, resource: str):
             requested_school = int(requested_school)
         except ValueError:
             return JsonResponse({"detail": "school_id must be an integer"}, status=422)
-        if user.school_id is not None and requested_school != user.school_id:
+        school_ids = user_school_ids(user)
+        if school_ids is not None and requested_school not in school_ids:
             return JsonResponse({"detail": "School is outside your account scope"}, status=403)
     if request.method != "GET":
         if request.method != "POST":
@@ -278,11 +296,38 @@ def resource_list(request, resource: str):
         data = _normalize_data(model, _body(request))
         school_ids = user_school_ids(user)
         if school_ids is not None:
-            if model is Room:
-                if data.get("school_id") not in school_ids:
-                    return JsonResponse({"detail": "school_id is outside your school scope"}, status=403)
-            elif "school_id" in {field.name for field in model._meta.concrete_fields} and data.get("school_id") not in school_ids:
-                return JsonResponse({"detail": "school_id is outside your school scope"}, status=403)
+            target_school_id = data.get("school_id")
+            if model is AcademicGroup:
+                target_school_id = (
+                    Course.objects.filter(id=data.get("course_id"))
+                    .values_list("school_id", flat=True)
+                    .first()
+                )
+            elif model is TeachingAssignment:
+                target_school_id = (
+                    Course.objects.filter(id=data.get("course_id"))
+                    .values_list("school_id", flat=True)
+                    .first()
+                )
+                group_school_id = (
+                    AcademicGroup.objects.filter(id=data.get("academic_group_id"))
+                    .values_list("course__school_id", flat=True)
+                    .first()
+                )
+                faculty_school_id = (
+                    Faculty.objects.filter(id=data.get("faculty_id"))
+                    .values_list("school_id", flat=True)
+                    .first()
+                )
+                if target_school_id != group_school_id or target_school_id != faculty_school_id:
+                    return JsonResponse(
+                        {"detail": "Course, group and faculty must belong to the same school"},
+                        status=422,
+                    )
+            if target_school_id is not None and target_school_id not in school_ids:
+                return JsonResponse(
+                    {"detail": "school_id is outside your school scope"}, status=403
+                )
         now = datetime.now(UTC)
         data.update(created_at=now, updated_at=now)
         try:
@@ -312,7 +357,11 @@ def resource_list(request, resource: str):
         if requested_school:
             rows = rows.filter(course__school_id=requested_school)
     elif model in {Subject}:
-        rows = rows.filter(teachingassignment__course__school_id__in=user_school_ids(user)) if user_school_ids(user) is not None else rows
+        rows = (
+            rows.filter(teachingassignment__course__school_id__in=user_school_ids(user))
+            if user_school_ids(user) is not None
+            else rows
+        )
     elif model is Unavailability and user_school_ids(user) is not None:
         rows = rows
     return JsonResponse([_row_payload(row) for row in rows], safe=False)
@@ -329,7 +378,11 @@ def _row_payload(row) -> dict:
         if field.is_relation and value is not None:
             related = getattr(row, field.name, None)
             if related is not None:
-                values[f"{field.name}_name"] = getattr(related, "name", None) or getattr(related, "code", None) or getattr(related, "employee_id", None)
+                values[f"{field.name}_name"] = (
+                    getattr(related, "name", None)
+                    or getattr(related, "code", None)
+                    or getattr(related, "employee_id", None)
+                )
     return values
 
 
@@ -342,23 +395,54 @@ def resource_detail(request, resource: str, row_id: int):
     if model is None:
         return JsonResponse({"detail": "Resource not found"}, status=404)
     row = model.objects.filter(id=row_id).first()
-    room_is_external = model is Room and row is not None and user.school_id is not None and row.school_id != user.school_id
-    if row is not None and model is Room and not room_scope_queryset(Room.objects.filter(id=row_id), user).exists():
+    room_is_external = (
+        model is Room
+        and row is not None
+        and user.school_id is not None
+        and row.school_id != user.school_id
+    )
+    if (
+        row is not None
+        and model is Room
+        and not room_scope_queryset(Room.objects.filter(id=row_id), user).exists()
+    ):
         row = None
-    if row is not None and model is Course and not scope_queryset(Course.objects.filter(id=row_id), user).exists():
+    if (
+        row is not None
+        and model is Course
+        and not scope_queryset(Course.objects.filter(id=row_id), user).exists()
+    ):
         row = None
-    if row is not None and model is Faculty and not scope_queryset(Faculty.objects.filter(id=row_id), user).exists():
+    if (
+        row is not None
+        and model is Faculty
+        and not scope_queryset(Faculty.objects.filter(id=row_id), user).exists()
+    ):
         row = None
-    if row is not None and model is AcademicGroup and not scope_queryset(AcademicGroup.objects.filter(id=row_id), user, "course__school_id").exists():
+    if (
+        row is not None
+        and model is AcademicGroup
+        and not scope_queryset(
+            AcademicGroup.objects.filter(id=row_id), user, "course__school_id"
+        ).exists()
+    ):
         row = None
-    if row is not None and model is TeachingAssignment and not scope_queryset(TeachingAssignment.objects.filter(id=row_id), user, "course__school_id").exists():
+    if (
+        row is not None
+        and model is TeachingAssignment
+        and not scope_queryset(
+            TeachingAssignment.objects.filter(id=row_id), user, "course__school_id"
+        ).exists()
+    ):
         row = None
     if row is None:
         return _not_found(resource)
     if request.method == "GET":
         return JsonResponse(_row_payload(row))
     if room_is_external:
-        return JsonResponse({"detail": "Rooms allocated to another school are read-only"}, status=403)
+        return JsonResponse(
+            {"detail": "Rooms allocated to another school are read-only"}, status=403
+        )
     if request.method == "DELETE":
         row.delete()
         return JsonResponse({}, status=204)

@@ -49,7 +49,7 @@ export function ResourcePage() {
 }
 
 function ResourceTable({ resource }: { resource: Resource }) {
-  const { user } = useAuth();
+  const { user, isGlobalAdmin } = useAuth();
   const [schoolId, setSchoolId] = useState<number | undefined>(user.school_id ?? undefined);
   const schools = useResource("schools");
   const rows = useResource(resource.key, schoolId);
@@ -98,11 +98,12 @@ function ResourceTable({ resource }: { resource: Resource }) {
   const toggleSort = (column: number) =>
     setSort((current) => ({ column, desc: current?.column === column ? !current.desc : false }));
 
-  const actions = (
+  const canCreate = resource.key !== "schools" || isGlobalAdmin;
+  const actions = canCreate ? (
     <button className="button primary" onClick={() => setEditing(null)}>
       Add {resource.singular}
     </button>
-  );
+  ) : undefined;
 
   return (
     <Page title={resource.label} actions={actions}>
@@ -113,7 +114,7 @@ function ResourceTable({ resource }: { resource: Resource }) {
       ) : (
         <div className="card">
           <div className="toolbar">
-            {user.school_id == null && resource.key !== "schools" && (
+            {isGlobalAdmin && resource.key !== "schools" && (
               <select
                 aria-label="Filter by school"
                 value={schoolId ?? ""}

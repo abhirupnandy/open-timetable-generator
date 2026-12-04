@@ -7,6 +7,7 @@ from django.db import transaction
 from django.http import FileResponse, HttpResponse, JsonResponse
 from django.views.decorators.csrf import csrf_exempt
 
+from accounts.models import User
 from app.data_io.workbook import build_workbook, workbook_bytes
 from records.models import (
     AcademicGroup,
@@ -104,9 +105,13 @@ def export_data(request):
 
 @csrf_exempt
 def clear_data(request):
-    _, error = _staff(request)
+    user, error = _staff(request)
     if error:
         return error
+    if user.role != "ADMIN" or user.school_id is not None:
+        return JsonResponse(
+            {"detail": "Only the global administrator can clear all data"}, status=403
+        )
     if request.method != "POST":
         return JsonResponse({"detail": "Method not allowed"}, status=405)
     models = (
@@ -123,6 +128,9 @@ def clear_data(request):
         School,
     )
     with transaction.atomic():
+        # Accounts are retained, but their school FK must be cleared before
+        # deleting the schools. They can be re-scoped after the next import.
+        User.objects.filter(school_id__isnull=False).update(school_id=None)
         AcademicGroup.objects.update(parent_group=None)
         counts = {model._meta.db_table: model.objects.all().delete()[0] for model in models}
     return JsonResponse(counts)

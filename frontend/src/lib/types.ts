@@ -199,5 +199,6 @@ export interface CreatedAccount {
   username: string;
   full_name: string;
   email: string;
+  school: string;
   password: string;
 }

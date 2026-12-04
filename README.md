@@ -206,7 +206,7 @@ origin, and set a nonzero `SECURE_HSTS_SECONDS` only after HTTPS is confirmed.
 
 ### Data workbook
 
-Sheets: Schools, Courses, Faculty, Rooms, Subjects, Groups, Assignments, plus optional Unavailability, GroupBlockedSlots and SessionLocks. Records refer to each other by code (school code, course code, group code, faculty employee ID, room code), never by database ID. The Instructions sheet documents every column, and enum and boolean columns have dropdowns. `samples/sample_data.xlsx` is a complete example: 16 programme-year groups with two lab batches each, 28 faculty, 16 rooms, 64 subjects and 80 assignments (173 weekly sessions).
+Sheets: Schools, Courses, Faculty, Rooms, Subjects, Groups, Assignments, plus optional Unavailability, GroupBlockedSlots, SessionLocks and RoomAllocations (rooms lent to another school). Faculty `allowed_days` takes comma-separated days (`MONDAY, WEDNESDAY` or `MON, WED`). Records refer to each other by code (school code, course code, group code, faculty employee ID, room code), never by database ID. The Instructions sheet documents every column, and enum and boolean columns have dropdowns. `samples/sample_data.xlsx` is a complete multi-school example: SOAI, SCSET, SOL and SOM, with 50 faculty (30 in SCSET), 100 rooms, 100 subjects and 100 active assignments. After importing, create one global administrator and one school-scoped coordinator per school with `create_account`; school-scoped accounts are restricted to their school while the global administrator can manage all schools and shared-room allocations.
 
 The same operations are available from the command line:
 
@@ -225,6 +225,8 @@ Every run is stored in the `timetable_runs` table with its status, stage, progre
 - CP-SAT proved the problem infeasible: the enabled optional hard constraints are listed as candidates to relax.
 - Time limit reached without a solution.
 - Unexpected errors: the traceback is kept.
+
+CSV and Excel downloads are built on request from the stored run result. School-scoped accounts get only their own school's sessions. The global administrator gets every school, with a School column to filter on. The score report and input snapshot are for global administrators only.
 
 The Run history page lists all runs and can filter to failures. Runs interrupted by a server restart are marked failed. Server-side logs go to the console and `output/logs/app.log`.
 

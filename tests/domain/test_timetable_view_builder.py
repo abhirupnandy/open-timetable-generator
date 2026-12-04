@@ -27,7 +27,7 @@ def test_build_timetable_view_entries(seeded_session_factory) -> None:
 
     with seeded_session_factory() as db:
         subject = Subject(
-            code="CS101",
+            code="VT-CS101",
             name="Data Structures",
             subject_type=SubjectType.LECTURE,
             is_active=True,
@@ -36,7 +36,7 @@ def test_build_timetable_view_entries(seeded_session_factory) -> None:
         )
 
         course = Course(
-            code="BTECH-CSE",
+            code="VT-BTECH-CSE",
             name="B.Tech CSE",
             school_id=1,
             duration_years=4,
@@ -47,9 +47,9 @@ def test_build_timetable_view_entries(seeded_session_factory) -> None:
         )
 
         faculty = Faculty(
-            employee_id="F001",
+            employee_id="VT-F001",
             name="Faculty One",
-            email="faculty1@example.com",
+            email="vt-faculty1@example.com",
             designation=FacultyDesignation.ASSISTANT_PROFESSOR,
             school_id=1,
             is_active=True,
@@ -58,7 +58,7 @@ def test_build_timetable_view_entries(seeded_session_factory) -> None:
         )
 
         room = Room(
-            code="C101",
+            code="VT-C101",
             name="Classroom 101",
             room_type=RoomType.CLASSROOM,
             capacity=60,
@@ -80,7 +80,7 @@ def test_build_timetable_view_entries(seeded_session_factory) -> None:
         db.flush()
 
         group = AcademicGroup(
-            code="BTECH-Y1-A",
+            code="VT-BTECH-Y1-A",
             name="B.Tech Year 1 Group A",
             group_type=GroupType.GROUP,
             course_id=course.id,
@@ -160,11 +160,11 @@ def test_build_timetable_view_entries(seeded_session_factory) -> None:
         assert entry.start_period == 2
         assert entry.end_period == 3
         assert entry.subject_name == "Data Structures"
-        assert entry.course_code == "BTECH-CSE"
+        assert entry.course_code == "VT-BTECH-CSE"
         assert entry.course_name == "B.Tech CSE"
-        assert entry.academic_group_code == "BTECH-Y1-A"
+        assert entry.academic_group_code == "VT-BTECH-Y1-A"
         assert entry.academic_group_name == "B.Tech Year 1 Group A"
         assert entry.faculty_name == "Faculty One"
-        assert entry.room_name == "C101"
+        assert entry.room_name == "VT-C101"
 
         db.rollback()

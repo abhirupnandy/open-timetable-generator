@@ -17,7 +17,7 @@ from zipfile import BadZipFile
 
 from openpyxl import load_workbook
 from openpyxl.utils.exceptions import InvalidFileException
-from sqlalchemy import delete
+from sqlalchemy import delete, text
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
@@ -140,6 +140,22 @@ def _convert(column: Column, raw: object) -> tuple[object, str | None]:
         if candidate in column.choices:
             return candidate, None
         return None, f"must be one of {', '.join(column.choices)}; got {text!r}"
+
+    if column.kind == "days":
+        days: list[str] = []
+        for part in text.replace(";", ",").split(","):
+            candidate = part.strip().upper()
+            if not candidate:
+                continue
+            # Full names or unambiguous abbreviations of 3+ letters (MON, WED, THU).
+            matches = [day for day in column.choices if day.startswith(candidate)]
+            match = matches[0] if len(candidate) >= 3 and matches else None
+            if match is None:
+                return None, f"{part.strip()!r} is not a day ({', '.join(column.choices)})"
+            if match not in days:
+                days.append(match)
+        order = {day: index for index, day in enumerate(column.choices)}
+        return sorted(days, key=order.__getitem__) or None, None
 
     raise AssertionError(column.kind)
 
@@ -269,7 +285,14 @@ def validate(parsed: dict[str, list[tuple[int, Record]]]) -> list[ImportIssue]:
                 continue
             name_key = candidate.casefold()
             if name_key in duplicate_names:
-                issues.append(ImportIssue(sheet_name, row_number, "faculty_employee_id", f"faculty name {candidate!r} is ambiguous"))
+                issues.append(
+                    ImportIssue(
+                        sheet_name,
+                        row_number,
+                        "faculty_employee_id",
+                        f"faculty name {candidate!r} is ambiguous",
+                    )
+                )
             elif name_key in faculty_names:
                 record["faculty_employee_id"] = faculty_names[name_key]
 
@@ -373,6 +396,35 @@ def validate(parsed: dict[str, list[tuple[int, Record]]]) -> list[ImportIssue]:
                 )
             )
 
+    # Room allocations lend a room to a different school, once.
+    room_school = {
+        record.get("code"): record.get("school_code") for _, record in parsed["Rooms"]
+    }
+    allocation_seen: dict[tuple, int] = {}
+    for row_number, record in parsed["RoomAllocations"]:
+        room, school = record.get("room_code"), record.get("school_code")
+        if room is None or school is None:
+            continue
+        if room_school.get(room) == school:
+            issues.append(
+                ImportIssue(
+                    "RoomAllocations",
+                    row_number,
+                    "school_code",
+                    f"room {room!r} already belongs to {school!r}",
+                )
+            )
+        if (room, school) in allocation_seen:
+            issues.append(
+                ImportIssue(
+                    "RoomAllocations",
+                    row_number,
+                    None,
+                    f"duplicate allocation (first on row {allocation_seen[(room, school)]})",
+                )
+            )
+        allocation_seen.setdefault((room, school), row_number)
+
     # Session locks must identify exactly one assignment.
     assignment_keys = Counter(
         (record.get("subject_code"), record.get("group_code"))
@@ -454,6 +506,17 @@ def validate(parsed: dict[str, list[tuple[int, Record]]]) -> list[ImportIssue]:
 def _replace_all(db: Session, parsed: dict[str, list[tuple[int, Record]]]) -> dict[str, int]:
     now = datetime.now(UTC)
     stamp = {"created_at": now, "updated_at": now}
+    # Accounts are retained across imports. Preserve their school scope by
+    # school name while replacing the scheduling catalogue.
+    account_scopes = dict(
+        db.execute(
+            text(
+                "SELECT users.id, schools.name FROM users "
+                "JOIN schools ON schools.id = users.school_id WHERE users.school_id IS NOT NULL"
+            )
+        ).all()
+    )
+    db.execute(text("UPDATE users SET school_id = NULL WHERE school_id IS NOT NULL"))
 
     for model in (
         SessionLock,
@@ -470,6 +533,9 @@ def _replace_all(db: Session, parsed: dict[str, list[tuple[int, Record]]]) -> di
         if model is AcademicGroup:
             db.query(AcademicGroup).update({AcademicGroup.parent_group_id: None})
         db.execute(delete(model))
+    # Room allocations are owned by the Django compatibility mapping and are
+    # not part of the SQLAlchemy scheduling model, but reference rooms/schools.
+    db.execute(text("DELETE FROM room_allocations"))
     db.flush()
 
     def records(name: str) -> list[Record]:
@@ -482,6 +548,13 @@ def _replace_all(db: Session, parsed: dict[str, list[tuple[int, Record]]]) -> di
         )
     db.add_all(schools.values())
     db.flush()
+    for user_id, school_name in account_scopes.items():
+        school = next((item for item in schools.values() if item.name == school_name), None)
+        if school is not None:
+            db.execute(
+                text("UPDATE users SET school_id = :school_id WHERE id = :user_id"),
+                {"school_id": school.id, "user_id": user_id},
+            )
 
     courses = {}
     for record in records("Courses"):
@@ -505,6 +578,7 @@ def _replace_all(db: Session, parsed: dict[str, list[tuple[int, Record]]]) -> di
             preferred_day_off=Weekday(record["preferred_day_off"])
             if record["preferred_day_off"]
             else None,
+            allowed_days=record.get("allowed_days"),
             school_id=schools[record["school_code"]].id,
             is_active=record["is_active"],
             **stamp,
@@ -532,6 +606,22 @@ def _replace_all(db: Session, parsed: dict[str, list[tuple[int, Record]]]) -> di
         )
     db.add_all([*courses.values(), *faculty.values(), *rooms.values(), *subjects.values()])
     db.flush()
+
+    # No SQLAlchemy model maps room_allocations (see the delete above).
+    for record in records("RoomAllocations"):
+        db.execute(
+            text(
+                "INSERT INTO room_allocations "
+                "(room_id, school_id, is_active, created_at, updated_at) "
+                "VALUES (:room_id, :school_id, :is_active, :created_at, :updated_at)"
+            ),
+            {
+                "room_id": rooms[record["room_code"]].id,
+                "school_id": schools[record["school_code"]].id,
+                "is_active": record["is_active"],
+                **stamp,
+            },
+        )
 
     groups = {}
     for record in records("Groups"):

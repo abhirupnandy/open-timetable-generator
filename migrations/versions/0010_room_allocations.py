@@ -5,6 +5,7 @@ Revises: 0007_user_school_scope
 """
 
 from collections.abc import Sequence
+
 import sqlalchemy as sa
 from alembic import op
 

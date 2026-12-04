@@ -7,6 +7,7 @@ from datetime import UTC, datetime
 
 from django.db import IntegrityError, transaction
 
+from accounts.models import User
 from app.data_io.importer import ImportIssue, ImportResult, parse_workbook, validate
 from records.models import (
     AcademicGroup,
@@ -14,14 +15,13 @@ from records.models import (
     Faculty,
     GroupBlockedSlot,
     Room,
+    RoomAllocation,
     School,
     SessionLock,
     Subject,
     TeachingAssignment,
     Unavailability,
-    RoomAllocation,
 )
-from accounts.models import User
 
 
 def import_workbook_django(data: bytes) -> ImportResult:
@@ -79,7 +79,8 @@ def import_workbook_django(data: bytes) -> ImportResult:
                 row["employee_id"]: Faculty.objects.create(
                     employee_id=row["employee_id"], name=row["name"], email=row["email"],
                     designation=row["designation"], time_preference=row["time_preference"] or "ANY",
-                    preferred_day_off=row["preferred_day_off"], school=schools[row["school_code"]],
+                    preferred_day_off=row["preferred_day_off"],
+                    allowed_days=row.get("allowed_days"), school=schools[row["school_code"]],
                     is_active=row["is_active"], created_at=now, updated_at=now,
                 )
                 for row in records("Faculty")
@@ -93,6 +94,11 @@ def import_workbook_django(data: bytes) -> ImportResult:
                 )
                 for row in records("Rooms")
             }
+            for row in records("RoomAllocations"):
+                RoomAllocation.objects.create(
+                    room=rooms[row["room_code"]], school=schools[row["school_code"]],
+                    is_active=row["is_active"], created_at=now, updated_at=now,
+                )
             subjects = {
                 row["code"]: Subject.objects.create(
                     code=row["code"], name=row["name"], subject_type=row["subject_type"],
@@ -211,6 +217,7 @@ def export_rows_django() -> dict[str, list[dict[str, object]]]:
                 "designation": item.designation,
                 "time_preference": item.time_preference,
                 "preferred_day_off": item.preferred_day_off,
+                "allowed_days": item.allowed_days or None,
                 "school_code": school_code.get(item.school_id),
                 "is_active": item.is_active,
             }
@@ -288,6 +295,14 @@ def export_rows_django() -> dict[str, list[dict[str, object]]]:
             for item in blocked
         ],
         "SessionLocks": [],
+        "RoomAllocations": [
+            {
+                "room_code": room_code.get(item.room_id),
+                "school_code": school_code.get(item.school_id),
+                "is_active": item.is_active,
+            }
+            for item in RoomAllocation.objects.order_by("school_id", "room_id")
+        ],
     }
     for item in locks:
         assignment = assignment_by_id.get(item.teaching_assignment_id)

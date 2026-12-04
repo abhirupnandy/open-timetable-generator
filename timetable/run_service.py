@@ -238,6 +238,7 @@ class DjangoRunService:
             max_time_seconds=source.max_time_seconds,
             session_count=source.session_count,
             solver_status=source.solver_status,
+            cancel_requested=False,
             error_summary=(
                 None if not violations
                 else f"{len(violations)} scheduling conflict(s) introduced by manual edit."

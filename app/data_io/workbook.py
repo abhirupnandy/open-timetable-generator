@@ -7,14 +7,14 @@ from io import BytesIO
 
 from openpyxl import Workbook
 from openpyxl.comments import Comment
-from openpyxl.styles import Alignment, Font, PatternFill
+from openpyxl.styles import Alignment, Border, Font, PatternFill, Side
 from openpyxl.utils import get_column_letter
 from openpyxl.worksheet.datavalidation import DataValidation
-from sqlalchemy import select
+from sqlalchemy import select, text
 from sqlalchemy.orm import Session
 
 from app.data_io.examples import EXAMPLE_NOTE, EXAMPLE_ROWS
-from app.data_io.spec import INSTRUCTIONS_SHEET, SHEETS, Column, Sheet
+from app.data_io.spec import INSTRUCTIONS_SHEET, SHEETS, SHEETS_BY_NAME, Column, Sheet
 from app.db.models import (
     AcademicGroup,
     Course,
@@ -29,11 +29,26 @@ from app.db.models import (
     Unavailability,
 )
 
-REQUIRED_FILL = PatternFill(fill_type="solid", fgColor="1F4E78")
+# Palette shared with the timetable exports (app/export/excel_export.py).
+NAVY = "1F4E78"
+REQUIRED_FILL = PatternFill(fill_type="solid", fgColor=NAVY)
 OPTIONAL_FILL = PatternFill(fill_type="solid", fgColor="5B7FA6")
-HEADER_FONT = Font(bold=True, color="FFFFFF")
 EXAMPLE_FILL = PatternFill(fill_type="solid", fgColor="FFF2CC")
+SOFT_FILL = PatternFill(fill_type="solid", fgColor="DDE7F0")
+BAND_FILL = PatternFill(fill_type="solid", fgColor="F2F6FA")
+HEADER_FONT = Font(bold=True, color="FFFFFF")
+TITLE_FONT = Font(bold=True, size=18, color="FFFFFF")
+SECTION_FONT = Font(bold=True, size=13, color=NAVY)
+MUTED_FONT = Font(italic=True, color="595959")
+LINK_FONT = Font(color="0563C1", underline="single")
+THIN = Side(style="thin", color="BFBFBF")
+BORDER = Border(left=THIN, right=THIN, top=THIN, bottom=THIN)
+WRAP = Alignment(vertical="top", wrap_text=True)
+CENTER = Alignment(horizontal="center", vertical="center", wrap_text=True)
+TAB_GUIDE, TAB_REQUIRED, TAB_OPTIONAL = "BF8F00", NAVY, "8EA9C1"
+AUTHOR = "Open Timetable Generator"
 VALIDATION_ROWS = 2000
+GUIDE_WIDTH = 6  # columns A-F of the Instructions sheet
 
 Rows = Mapping[str, Sequence[Mapping[str, object]]]
 
@@ -45,72 +60,249 @@ def _kind_label(column: Column) -> str:
         return "TRUE / FALSE"
     if column.kind == "enum":
         return "one of the listed values"
+    if column.kind == "days":
+        return "days, separated by commas"
     if column.kind == "int":
         return "whole number" + (f" ≥ {column.min_value}" if column.min_value else "")
-    return "text"
+    return "text" + (f" (max {column.max_length})" if column.max_length else "")
+
+
+def _cell_value(column: Column, value: object) -> object:
+    """A record value as written in a cell."""
+
+    if value is None:
+        return None
+    if column.kind == "bool":
+        return "TRUE" if value else "FALSE"
+    if isinstance(value, (list, tuple)):
+        return ", ".join(str(item) for item in value)
+    return value
 
 
 def _example_value(spec: Sheet, column: Column) -> str:
     for row in EXAMPLE_ROWS.get(spec.name, ()):
-        value = row.get(column.name)
+        value = _cell_value(column, row.get(column.name))
         if value is not None:
-            if isinstance(value, bool):
-                return "TRUE" if value else "FALSE"
             return str(value)
     return ""
 
 
+def _column_note(column: Column) -> str:
+    note = column.description or _kind_label(column)
+    if column.choices and column.kind == "enum":
+        note = f"{note}\nAllowed: {', '.join(column.choices)}"
+    return f"Required. {note}" if column.required else f"Optional. {note}"
+
+
+# ---------------------------------------------------------------------------
+# Instructions sheet
+# ---------------------------------------------------------------------------
+
+
+def _merged_row(sheet, row: int, value: str, *, font=None, fill=None, height=None, first=1):
+    cell = sheet.cell(row, first, value)
+    sheet.merge_cells(start_row=row, start_column=first, end_row=row, end_column=GUIDE_WIDTH)
+    cell.alignment = Alignment(vertical="center", wrap_text=True, indent=1)
+    if font is not None:
+        cell.font = font
+    if fill is not None:
+        for column in range(first, GUIDE_WIDTH + 1):
+            sheet.cell(row, column).fill = fill
+    if height is not None:
+        sheet.row_dimensions[row].height = height
+    return cell
+
+
+def _table_header(sheet, row: int, headers: Sequence[str], spans: Sequence[int]) -> None:
+    column = 1
+    for header, span in zip(headers, spans, strict=True):
+        cell = sheet.cell(row, column, header)
+        cell.font = Font(bold=True, color=NAVY)
+        cell.alignment = Alignment(vertical="center")
+        for offset in range(span):
+            sheet.cell(row, column + offset).fill = SOFT_FILL
+            sheet.cell(row, column + offset).border = BORDER
+        if span > 1:
+            sheet.merge_cells(
+                start_row=row, start_column=column, end_row=row, end_column=column + span - 1
+            )
+        column += span
+    sheet.row_dimensions[row].height = 20
+
+
+def _link(cell, sheet_name: str) -> None:
+    cell.hyperlink = f"#'{sheet_name}'!A1"
+    cell.font = LINK_FONT
+
+
 def _write_instructions(workbook: Workbook, examples: bool) -> None:
     sheet = workbook.create_sheet(INSTRUCTIONS_SHEET)
-    lines = [
-        ("Open Timetable Generator: data workbook", True),
-        ("", False),
-        *([(EXAMPLE_NOTE, False), ("", False)] if examples else []),
-        ("1. Fill in one row per record on each sheet. Do not rename sheets or headers.", False),
-        ("2. Dark blue headers are required columns; lighter headers are optional.", False),
-        (
-            "3. Records refer to each other by code (school code, group code, employee ID, ...).",
-            False,
-        ),
-        ("4. Upload the file on the Import page. Importing REPLACES all existing data.", False),
-        (
-            "5. Nothing is changed if any row has an error; every error is listed with its sheet,",
-            False,
-        ),
-        ("   row and column.", False),
-        ("6. Unavailability, GroupBlockedSlots and SessionLocks may be left empty.", False),
-        ("", False),
-    ]
-    for text, bold in lines:
-        sheet.append([text])
-        if bold:
-            sheet.cell(sheet.max_row, 1).font = Font(bold=True, size=14)
+    sheet.sheet_view.showGridLines = False
+    sheet.sheet_properties.tabColor = TAB_GUIDE
+    for letter, width in {"A": 26, "B": 14, "C": 24, "D": 44, "E": 58, "F": 28}.items():
+        sheet.column_dimensions[letter].width = width
+
+    _merged_row(
+        sheet, 1, "Open Timetable Generator · data workbook",
+        font=TITLE_FONT, fill=REQUIRED_FILL, height=38,
+    )
+    _merged_row(
+        sheet, 2,
+        "One sheet per kind of record. Fill them in, then upload the file on the "
+        "Import data page.",
+        font=MUTED_FONT, height=20,
+    )
+    row = 4
+    if examples:
+        _merged_row(
+            sheet, row, EXAMPLE_NOTE,
+            font=Font(bold=True, color="9C5700"), fill=EXAMPLE_FILL, height=34,
+        )
+        row += 2
+
+    _merged_row(sheet, row, "How to fill it in", font=SECTION_FONT, height=22)
+    steps = (
+        "Fill in one row per record. Keep the sheet names and the header row exactly as they "
+        "are.",
+        "Records refer to each other by code: school code, course code, group code, faculty "
+        "employee ID and room code. Database IDs are never used.",
+        "Work through the tabs from left to right: Schools, Courses, Faculty, Rooms, Subjects, "
+        "Groups, then Assignments. The grey tabs are optional and may stay empty.",
+        "Dropdowns list the allowed values. Hover over a header, or select a cell, to see "
+        "what the column holds.",
+        "Upload the file on the Import data page. The whole workbook is checked first; if any "
+        "row has a problem nothing changes, and every problem is listed with its sheet, row "
+        "and column.",
+        "A successful import REPLACES all scheduling data. Login accounts are kept.",
+    )
+    for number, text_line in enumerate(steps, start=1):
+        row += 1
+        badge = sheet.cell(row, 1, number)
+        badge.font = Font(bold=True, color=NAVY, size=12)
+        badge.alignment = Alignment(horizontal="right", vertical="top", indent=1)
+        lines = -(-len(text_line) // 140)
+        _merged_row(sheet, row, text_line, first=2, height=17 * lines + 4).alignment = Alignment(
+            vertical="top", wrap_text=True
+        )
+
+    row += 2
+    _merged_row(sheet, row, "Header colours", font=SECTION_FONT, height=22)
+    row += 1
+    sheet.cell(row, 1, "Colour key").font = MUTED_FONT
+    legend = [("Required column", REQUIRED_FILL, HEADER_FONT)]
+    legend.append(("Optional column", OPTIONAL_FILL, HEADER_FONT))
+    if examples:
+        legend.append(("Example row", EXAMPLE_FILL, Font(bold=True, color="9C5700")))
+    for column, (label, fill, font) in enumerate(legend, start=3):
+        cell = sheet.cell(row, column, label)
+        cell.fill, cell.font, cell.alignment, cell.border = fill, font, CENTER, BORDER
+    sheet.row_dimensions[row].height = 22
+
+    row += 2
+    _merged_row(sheet, row, "Sheets", font=SECTION_FONT, height=22)
+    row += 1
+    _table_header(sheet, row, ["Sheet", "Status", "What it holds"], [1, 1, 4])
+    for index, spec in enumerate(SHEETS):
+        row += 1
+        name = sheet.cell(row, 1, spec.name)
+        _link(name, spec.name)
+        sheet.cell(row, 2, "Optional" if spec.optional else "Required")
+        sheet.cell(row, 3, spec.description)
+        sheet.merge_cells(start_row=row, start_column=3, end_row=row, end_column=GUIDE_WIDTH)
+        for column in range(1, GUIDE_WIDTH + 1):
+            cell = sheet.cell(row, column)
+            cell.border = BORDER
+            cell.alignment = WRAP
+            if index % 2:
+                cell.fill = BAND_FILL
+        if not spec.optional:
+            sheet.cell(row, 2).font = Font(bold=True, color=NAVY)
 
     for spec in SHEETS:
-        sheet.append([])
-        sheet.append([spec.name, spec.description])
-        sheet.cell(sheet.max_row, 1).font = Font(bold=True, size=12)
-        sheet.append(["Column", "Required", "Type", "Allowed values", "Notes", "Example"])
-        for cell in sheet[sheet.max_row]:
-            cell.font = Font(bold=True)
-        for column in spec.columns:
-            sheet.append(
-                [
-                    column.name,
-                    "yes" if column.required else "",
-                    _kind_label(column),
-                    ", ".join(column.choices) if column.choices else "",
-                    column.description,
-                    _example_value(spec, column),
-                ]
+        row += 2
+        title = _merged_row(sheet, row, spec.name, font=SECTION_FONT, height=24)
+        _link(title, spec.name)
+        title.font = Font(bold=True, size=13, color=NAVY, underline="single")
+        row += 1
+        _merged_row(sheet, row, spec.description, font=MUTED_FONT)
+        row += 1
+        _table_header(
+            sheet, row,
+            ["Column", "Required", "Type", "Allowed values", "Notes", "Example"],
+            [1] * GUIDE_WIDTH,
+        )
+        for index, column in enumerate(spec.columns):
+            row += 1
+            values = (
+                column.name,
+                "Required" if column.required else "",
+                _kind_label(column),
+                ", ".join(column.choices),
+                column.description,
+                _example_value(spec, column),
             )
+            for position, value in enumerate(values, start=1):
+                cell = sheet.cell(row, position, value)
+                cell.border = BORDER
+                cell.alignment = WRAP
+                if index % 2:
+                    cell.fill = BAND_FILL
+            sheet.cell(row, 1).font = Font(bold=True)
+            sheet.cell(row, 2).font = Font(bold=True, color=NAVY)
 
-    if examples:
-        sheet.cell(3, 1).font = Font(bold=True, color="9C5700")
-        sheet.cell(3, 1).fill = EXAMPLE_FILL
+    sheet.page_setup.orientation = "landscape"
+    sheet.page_setup.fitToWidth = 1
+    sheet.page_setup.fitToHeight = 0
+    sheet.sheet_properties.pageSetUpPr.fitToPage = True
 
-    for letter, width in {"A": 26, "B": 18, "C": 24, "D": 60, "E": 70, "F": 30}.items():
-        sheet.column_dimensions[letter].width = width
+
+# ---------------------------------------------------------------------------
+# Data sheets
+# ---------------------------------------------------------------------------
+
+
+def _validation(column: Column, letter: str) -> DataValidation | None:
+    """Dropdown / range check plus a hint shown when a cell is selected."""
+
+    if column.kind == "enum" or column.kind == "bool":
+        choices = column.choices if column.kind == "enum" else ("TRUE", "FALSE")
+        validation = DataValidation(
+            type="list",
+            formula1='"' + ",".join(choices) + '"',
+            error=f"{column.name} must be one of: {', '.join(choices)}",
+        )
+    elif column.kind == "int":
+        validation = DataValidation(
+            type="whole",
+            operator="greaterThanOrEqual",
+            formula1=str(column.min_value or 0),
+            error=f"{column.name} must be a whole number"
+            + (f" of at least {column.min_value}" if column.min_value else ""),
+        )
+    elif column.kind == "ref":
+        target = SHEETS_BY_NAME[column.ref_sheet]
+        key = get_column_letter(
+            next(i for i, c in enumerate(target.columns, start=1) if c.name == target.keys[0])
+        )
+        # A warning, not a hard stop: the referenced sheet may be filled in
+        # later, and faculty_employee_id also accepts a name.
+        validation = DataValidation(
+            type="list",
+            formula1=f"'{target.name}'!${key}$2:${key}${VALIDATION_ROWS}",
+            errorStyle="warning",
+            error=f"Not a code on the {target.name} sheet (yet).",
+        )
+    else:
+        validation = DataValidation()  # no restriction; the input hint only
+
+    validation.allow_blank = not column.required
+    validation.showErrorMessage = validation.type is not None
+    validation.errorTitle = "Check this value"
+    validation.showInputMessage = True
+    validation.promptTitle = column.name[:32]
+    validation.prompt = _column_note(column)[:255]
+    validation.add(f"{letter}2:{letter}{VALIDATION_ROWS}")
+    return validation
 
 
 def _write_sheet(
@@ -121,66 +313,47 @@ def _write_sheet(
     highlight: bool = False,
 ) -> None:
     sheet = workbook.create_sheet(spec.name)
+    sheet.sheet_properties.tabColor = TAB_OPTIONAL if spec.optional else TAB_REQUIRED
     sheet.append([column.name for column in spec.columns])
+    sheet.row_dimensions[1].height = 30
 
     for index, column in enumerate(spec.columns, start=1):
         cell = sheet.cell(1, index)
         cell.fill = REQUIRED_FILL if column.required else OPTIONAL_FILL
         cell.font = HEADER_FONT
-        cell.alignment = Alignment(horizontal="center")
-        note = column.description or _kind_label(column)
-        if column.required:
-            note = f"Required. {note}"
-        cell.comment = Comment(note, "Timetable Generator")
+        cell.alignment = CENTER
+        cell.border = BORDER
+        cell.comment = Comment(_column_note(column), AUTHOR, width=320, height=120)
         letter = get_column_letter(index)
-        sheet.column_dimensions[letter].width = max(14, len(column.name) + 4)
+        sheet.add_data_validation(_validation(column, letter))
 
-        choices = (
-            column.choices
-            if column.kind == "enum"
-            else ("TRUE", "FALSE")
-            if column.kind == "bool"
-            else ()
-        )
-        if choices:
-            validation = DataValidation(
-                type="list",
-                formula1='"' + ",".join(choices) + '"',
-                allow_blank=not column.required,
-                showErrorMessage=True,
-                errorTitle="Invalid value",
-                error=f"{column.name} must be one of: {', '.join(choices)}",
-            )
-            validation.add(f"{letter}2:{letter}{VALIDATION_ROWS}")
-            sheet.add_data_validation(validation)
-        elif column.kind == "int":
-            validation = DataValidation(
-                type="whole",
-                operator="greaterThanOrEqual",
-                formula1=str(column.min_value or 0),
-                allow_blank=not column.required,
-                showErrorMessage=True,
-                error=f"{column.name} must be a whole number",
-            )
-            validation.add(f"{letter}2:{letter}{VALIDATION_ROWS}")
-            sheet.add_data_validation(validation)
-
-    for row in rows:
-        values = []
-        for column in spec.columns:
-            value = row.get(column.name)
-            if column.kind == "bool" and value is not None:
-                value = "TRUE" if value else "FALSE"
-            values.append(value)
+    widths = [len(column.name) + 4 for column in spec.columns]
+    for record in rows:
+        values = [_cell_value(column, record.get(column.name)) for column in spec.columns]
         sheet.append(values)
-        if highlight:
-            for cell in sheet[sheet.max_row]:
+        for index, value in enumerate(values):
+            widths[index] = max(widths[index], len(str(value)) + 2 if value is not None else 0)
+        for cell in sheet[sheet.max_row]:
+            cell.border = BORDER
+            if highlight:
                 cell.fill = EXAMPLE_FILL
 
+    for index, width in enumerate(widths, start=1):
+        sheet.column_dimensions[get_column_letter(index)].width = min(max(width, 12), 48)
+
     if highlight and rows:
-        sheet.cell(1, 1).comment = Comment(EXAMPLE_NOTE, "Timetable Generator")
+        sheet.cell(1, 1).comment = Comment(
+            f"{EXAMPLE_NOTE}\n\n{_column_note(spec.columns[0])}", AUTHOR, width=320, height=150
+        )
 
     sheet.freeze_panes = "A2"
+    sheet.print_title_rows = "1:1"
+    sheet.page_setup.orientation = "landscape"
+    sheet.page_setup.fitToWidth = 1
+    sheet.page_setup.fitToHeight = 0
+    sheet.sheet_properties.pageSetUpPr.fitToPage = True
+    last = get_column_letter(len(spec.columns))
+    sheet.auto_filter.ref = f"A1:{last}{max(sheet.max_row, 2)}"
 
 
 def build_workbook(rows: Rows | None = None, *, examples: bool = False) -> Workbook:
@@ -256,6 +429,7 @@ def export_rows(db: Session) -> dict[str, list[dict[str, object]]]:
                 "designation": value(item.designation),
                 "time_preference": value(item.time_preference),
                 "preferred_day_off": value(item.preferred_day_off),
+                "allowed_days": item.allowed_days or None,
                 "school_code": school_code.get(item.school_id),
                 "is_active": item.is_active,
             }
@@ -333,6 +507,20 @@ def export_rows(db: Session) -> dict[str, list[dict[str, object]]]:
             for item in all_of(GroupBlockedSlot)
         ],
         "SessionLocks": [],
+        # No SQLAlchemy model maps room_allocations; read it directly.
+        "RoomAllocations": [
+            {
+                "room_code": room_code.get(room_id),
+                "school_code": school_code.get(school_id),
+                "is_active": bool(is_active),
+            }
+            for room_id, school_id, is_active in db.execute(
+                text(
+                    "SELECT room_id, school_id, is_active FROM room_allocations "
+                    "ORDER BY school_id, room_id"
+                )
+            ).all()
+        ],
     }
 
     for item in all_of(SessionLock):

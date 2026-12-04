@@ -1,20 +1,22 @@
 from __future__ import annotations
 
 import json
+from io import BytesIO
 from pathlib import Path
 
 from django.http import FileResponse, HttpResponse, JsonResponse
 from django.views.decorators.csrf import csrf_exempt
 from pydantic import BaseModel, Field
 
+from accounts.scope import user_school_ids
 from accounts.views import _token_user
 from app.core.config import settings
 from app.core.timetable_config import MAX_SOLVER_TIME_SECONDS, load_timetable_config
 from app.export.layout import calendar_from_payload, entries_from_payload
 from app.export.pdf_export import timetable_pdf
-from records.models import Faculty
-from records.models import Room, RoomAllocation
+from records.models import AcademicGroup, Course, Faculty, Room, RoomAllocation
 
+from .exports import EXPORT_FILES, GLOBAL_ONLY_FILES, render_export, scoped_result
 from .models import TimetableRun
 from .run_service import DjangoRunService, RunServiceError
 
@@ -51,6 +53,8 @@ def _payload(run: TimetableRun) -> dict:
     files = run.files_json or []
     if isinstance(files, str):
         files = json.loads(files)
+    if run.result_json:
+        files = [*EXPORT_FILES, *(name for name in files if name not in EXPORT_FILES)]
     return {
         "id": run.id,
         "status": run.status,
@@ -69,6 +73,42 @@ def _payload(run: TimetableRun) -> dict:
         "is_edited": run.is_edited,
         "files": files,
     }
+
+
+def _school_result(user, result: dict) -> dict:
+    """Limit a stored run result to the signed-in user's school."""
+    if user.school_id is None:
+        return result
+    school_id = user.school_id
+    group_codes = set(
+        AcademicGroup.objects.filter(course__school_id=school_id).values_list("code", flat=True)
+    )
+    course_codes = set(Course.objects.filter(school_id=school_id).values_list("code", flat=True))
+    faculty_rows = Faculty.objects.filter(school_id=school_id).values_list("employee_id", "name")
+    faculty_codes = {code for code, _ in faculty_rows}
+    faculty_names = {name for _, name in faculty_rows}
+    room_rows = Room.objects.filter(school_id=school_id).values_list("code", "name")
+    room_codes = {code for code, _ in room_rows}
+    room_names = {name for _, name in room_rows}
+    filtered = dict(result)
+    filtered["entries"] = [
+        entry
+        for entry in result.get("entries", [])
+        if (
+            entry.get("group_code") in group_codes
+            or entry.get("course_code") in course_codes
+            or entry.get("faculty_code") in faculty_codes
+            or entry.get("faculty") in faculty_names
+            or entry.get("room") in room_codes
+            or entry.get("room_name") in room_names
+        )
+    ]
+    filtered["group_parents"] = {
+        key: value
+        for key, value in (result.get("group_parents") or {}).items()
+        if key in group_codes and value in group_codes
+    }
+    return filtered
 
 
 @csrf_exempt
@@ -114,6 +154,7 @@ def run_detail(request, run_id: str):
     result = run.result_json
     if isinstance(result, str):
         result = json.loads(result)
+    result = _school_result(user, result or {})
     payload = _payload(run)
     payload.update({"error_detail": run.error_detail, "log": run.log or "", "result": result})
     return JsonResponse(payload)
@@ -129,20 +170,22 @@ def edit_run(request, run_id: str):
     try:
         data = json.loads(request.body or "{}")
         edits = [
-            SessionEditPayload.model_validate(item).model_dump()
-            for item in data.get("edits", [])
+            SessionEditPayload.model_validate(item).model_dump() for item in data.get("edits", [])
         ]
         if not edits:
             return JsonResponse({"detail": "At least one edit is required"}, status=422)
         if user.school_id is not None:
             requested_rooms = {item["room"] for item in edits if item.get("room")}
             from django.db.models import Q
+
             allocated = RoomAllocation.objects.filter(
                 school_id=user.school_id, is_active=True
             ).values_list("room_id", flat=True)
-            allowed = set(Room.objects.filter(
-                Q(school_id=user.school_id) | Q(is_shared=True) | Q(id__in=allocated)
-            ).values_list("code", flat=True))
+            allowed = set(
+                Room.objects.filter(
+                    Q(school_id=user.school_id) | Q(is_shared=True) | Q(id__in=allocated)
+                ).values_list("code", flat=True)
+            )
             if not requested_rooms <= allowed:
                 return JsonResponse(
                     {"detail": "One or more rooms are not allocated to your school"}, status=403
@@ -170,6 +213,7 @@ def run_pdf(request, run_id: str):
     if run is None or run.status != "succeeded" or not run.result_json:
         return JsonResponse({"detail": "Only succeeded runs can be printed"}, status=409)
     result = run.result_json if isinstance(run.result_json, dict) else json.loads(run.result_json)
+    result = _school_result(user, result)
     by = request.GET.get("by", "group")
     if by not in {"group", "faculty", "room"}:
         return JsonResponse({"detail": "by must be group, faculty, or room"}, status=422)
@@ -213,6 +257,19 @@ def run_file(request, run_id: str, filename: str):
         user.role == "FACULTY" and not (run.status == "succeeded" and run.published)
     ):
         return JsonResponse({"detail": "Run not found"}, status=404)
+    if filename in EXPORT_FILES:
+        # Rebuilt from the stored result so each user gets only their school.
+        if not run.result_json:
+            return JsonResponse({"detail": "File not found"}, status=404)
+        result = (
+            run.result_json if isinstance(run.result_json, dict) else json.loads(run.result_json)
+        )
+        content = render_export(filename, scoped_result(user, result))
+        return FileResponse(BytesIO(content), as_attachment=True, filename=filename)
+    if filename in GLOBAL_ONLY_FILES and user_school_ids(user) is not None:
+        return JsonResponse(
+            {"detail": "Only the global administrator can download this file"}, status=403
+        )
     root = Path(settings.output_dir).resolve() / "runs" / run_id
     path = (root / filename).resolve()
     if root not in path.parents or not path.is_file():
@@ -235,6 +292,7 @@ def room_availability(request):
     rooms = Room.objects.filter(is_active=True)
     if user.school_id is not None:
         from django.db.models import Q
+
         allocated = RoomAllocation.objects.filter(
             school_id=user.school_id, is_active=True
         ).values_list("room_id", flat=True)
@@ -248,22 +306,32 @@ def room_availability(request):
         room = room_map.get(entry.get("room"))
         if room is None:
             continue
-        occupied[room.id].append({
-            "day": entry.get("day"),
-            "start_period": entry.get("start_period"),
-            "end_period": entry.get("end_period"),
-            "subject": entry.get("subject"),
-            "group": entry.get("group_code") or entry.get("group_name"),
-            "faculty": entry.get("faculty"),
-        })
-    return JsonResponse({
-        "run_id": run.id,
-        "rooms": [
-            {"id": room.id, "code": room.code, "name": room.name, "school_id": room.school_id,
-             "is_shared": room.is_shared, "occupied": occupied[room.id]}
-            for room in rooms
-        ],
-    })
+        occupied[room.id].append(
+            {
+                "day": entry.get("day"),
+                "start_period": entry.get("start_period"),
+                "end_period": entry.get("end_period"),
+                "subject": entry.get("subject"),
+                "group": entry.get("group_code") or entry.get("group_name"),
+                "faculty": entry.get("faculty"),
+            }
+        )
+    return JsonResponse(
+        {
+            "run_id": run.id,
+            "rooms": [
+                {
+                    "id": room.id,
+                    "code": room.code,
+                    "name": room.name,
+                    "school_id": room.school_id,
+                    "is_shared": room.is_shared,
+                    "occupied": occupied[room.id],
+                }
+                for room in rooms
+            ],
+        }
+    )
 
 
 @csrf_exempt
@@ -294,11 +362,7 @@ def start_run(request):
                 status=422,
             )
         config = config.model_copy(
-            update={
-                "solver": config.solver.model_copy(
-                    update={"max_time_seconds": max_time}
-                )
-            }
+            update={"solver": config.solver.model_copy(update={"max_time_seconds": max_time})}
         )
     try:
         run = _service().start(config)

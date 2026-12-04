@@ -8,6 +8,7 @@ interface AuthValue {
   user: CurrentUser;
   isStaff: boolean;
   isAdmin: boolean;
+  isGlobalAdmin: boolean;
   signOut: () => Promise<void>;
 }
 
@@ -58,7 +59,13 @@ export function AuthProvider({ user, children }: { user: CurrentUser; children: 
 
   return (
     <AuthContext.Provider
-      value={{ user, isStaff: isStaffRole(user.role), isAdmin: user.role === "ADMIN", signOut }}
+      value={{
+        user,
+        isStaff: isStaffRole(user.role),
+        isAdmin: user.role === "ADMIN",
+        isGlobalAdmin: user.role === "ADMIN" && user.school_id == null,
+        signOut,
+      }}
     >
       {children}
     </AuthContext.Provider>

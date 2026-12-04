@@ -123,6 +123,16 @@ def related_codes(code: str, parents: Mapping[str, str | None]) -> set[str]:
     return related
 
 
+def _join(*parts: str) -> str:
+    return " · ".join(part for part in parts if part)
+
+
+def has_schools(entries: Iterable[TimetableViewEntry]) -> bool:
+    """Whether the entries carry school names (runs made before this did not)."""
+
+    return any(entry.school for entry in entries)
+
+
 @dataclass(frozen=True)
 class Entity:
     key: str
@@ -139,8 +149,12 @@ def entities(
 
     if by == "group":
         names = {entry.academic_group_code: entry.academic_group_name for entry in entries}
+        schools = {entry.academic_group_code: entry.school for entry in entries}
         codes = sorted(set(names) | set(group_parents or {}))
-        return [Entity(code, code, names.get(code, "")) for code in codes]
+        return [
+            Entity(code, code, _join(names.get(code, ""), schools.get(code, "")))
+            for code in codes
+        ]
 
     if by == "faculty":
         found: dict[str, TimetableViewEntry] = {}
@@ -151,7 +165,7 @@ def entities(
                 Entity(
                     key,
                     faculty_label(entry.faculty_name, entry.faculty_designation),
-                    entry.faculty_code,
+                    _join(entry.faculty_code, entry.school),
                 )
                 for key, entry in found.items()
             ),
@@ -276,6 +290,7 @@ class FacultyLoad:
     designation: str
     sessions: int
     per_day: dict[str, int]
+    school: str = ""
 
     @property
     def weekly(self) -> int:
@@ -300,10 +315,13 @@ def faculty_loads(entries: Sequence[TimetableViewEntry]) -> list[FacultyLoad]:
             designation=items[0].faculty_designation,
             sessions=len(items),
             per_day=busy_periods_by_day(items),
+            school=items[0].school,
         )
         for items in grouped.values()
     ]
-    return sorted(loads, key=lambda load: (load.name.casefold(), load.employee_id))
+    return sorted(
+        loads, key=lambda load: (load.school.casefold(), load.name.casefold(), load.employee_id)
+    )
 
 
 # ---------------------------------------------------------------------------
@@ -327,6 +345,7 @@ def entries_from_payload(rows: Iterable[Mapping]) -> tuple[TimetableViewEntry, .
             room_name=row.get("room"),
             faculty_code=row.get("faculty_code") or "",
             faculty_designation=row.get("faculty_designation") or "",
+            school=row.get("school") or "",
         )
         for row in rows
     )
