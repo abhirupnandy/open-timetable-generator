@@ -225,6 +225,9 @@ sheet. Use one row per `enrollment_number` and `group_code` pair with the studen
 Membership assigned to a batch also counts for its parent group. New runs keep sessions
 with shared students in separate slots.
 
+The sample workbook includes 505 fictional students across BTech CSE years 1–3 and
+first-year BCA Software Engineering, BSc Data Science, MCA and MTech.
+
 Sheets: Schools, Courses, Faculty, Rooms, Subjects, Groups, Assignments, plus optional StudentMemberships, Unavailability, GroupBlockedSlots, SessionLocks and RoomAllocations (rooms lent to another school). Subjects with a `school_code` belong to that school. A blank `school_code` makes a subject shared. Faculty `allowed_days` takes comma-separated days (`MONDAY, WEDNESDAY` or `MON, WED`). Records refer to each other by code (school code, course code, group code, faculty employee ID, room code), never by database ID. The Instructions sheet documents every column, and enum and boolean columns have dropdowns. `samples/sample_data.xlsx` is a complete multi-school example: SOAI, SCSET, SOL and SOM, with 50 faculty (30 in SCSET), 100 rooms, 100 subjects and 100 active assignments. After importing, create one global administrator and one school-scoped coordinator per school with `create_account`; school-scoped accounts are restricted to their school while the global administrator can manage all schools and shared-room allocations.
 
 The same operations are available from the command line:
