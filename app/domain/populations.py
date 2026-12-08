@@ -1,18 +1,21 @@
-"""Student-population helpers based on the academic-group hierarchy.
+"""Student-population helpers for academic-group hierarchy and memberships.
 
 A *leaf group* is an academic group with no child groups. Each leaf
 represents a set of students that is never split further. A session for
 group ``G`` is attended by every leaf that is ``G`` or a descendant of
-``G``. Two sessions share students exactly when their leaf sets intersect,
-which means:
+``G``. The hierarchy implies that a parent group conflicts with each of its batches.
+Explicit student memberships also allow conflicts between distinct branches.
 
-* a parent group conflicts with each of its batches;
-* sibling batches do not conflict and can run in parallel.
+Groups inherit the explicit memberships of their descendants.
 """
 
 from __future__ import annotations
 
 from collections.abc import Iterable
+from typing import TYPE_CHECKING
+
+if TYPE_CHECKING:
+    from app.domain.timetable import TimetableInput
 
 
 class GroupHierarchy:
@@ -22,6 +25,8 @@ class GroupHierarchy:
         self,
         parent_ids: dict[int, int | None] | None,
         group_ids: Iterable[int] = (),
+        *,
+        student_ids: dict[int, tuple[int, ...]] | None = None,
     ) -> None:
         self._parent_ids: dict[int, int | None] = dict(parent_ids or {})
 
@@ -30,13 +35,32 @@ class GroupHierarchy:
 
         self._children: dict[int, list[int]] = {group_id: [] for group_id in self._parent_ids}
 
-        for group_id, parent_id in self._parent_ids.items():
+        for group_id, parent_id in tuple(self._parent_ids.items()):
             if parent_id is not None:
                 self._children.setdefault(parent_id, []).append(group_id)
                 self._parent_ids.setdefault(parent_id, None)
 
         self._ancestors: dict[int, frozenset[int]] = {}
         self._leaves: dict[int, tuple[int, ...]] = {}
+        students_by_group: dict[int, set[int]] = {}
+        for group_id, ids in (student_ids or {}).items():
+            for ancestor_id in self.ancestors_or_self(group_id):
+                students_by_group.setdefault(ancestor_id, set()).update(ids)
+        self._students = {
+            group_id: frozenset(ids) for group_id, ids in students_by_group.items()
+        }
+
+    @classmethod
+    def from_input(cls, timetable_input: TimetableInput) -> GroupHierarchy:
+        return cls(
+            timetable_input.academic_group_parent_ids,
+            (session.academic_group_id for session in timetable_input.sessions),
+            student_ids=timetable_input.academic_group_student_ids,
+        )
+
+    def students_of(self, group_id: int) -> frozenset[int]:
+        """Return direct and inherited student IDs for a group."""
+        return self._students.get(group_id, frozenset())
 
     # -- basic relations ----------------------------------------------------
 
@@ -110,9 +134,11 @@ class GroupHierarchy:
         if first_group_id == second_group_id:
             return True
 
-        return first_group_id in self.ancestors_or_self(
-            second_group_id
-        ) or second_group_id in self.ancestors_or_self(first_group_id)
+        return (
+            first_group_id in self.ancestors_or_self(second_group_id)
+            or second_group_id in self.ancestors_or_self(first_group_id)
+            or not self.students_of(first_group_id).isdisjoint(self.students_of(second_group_id))
+        )
 
 
 def populations_overlap(

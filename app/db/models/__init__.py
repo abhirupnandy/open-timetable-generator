@@ -10,6 +10,7 @@ from app.db.models.scheduling_rules import (
     Weekday,
 )
 from app.db.models.school import School
+from app.db.models.student import Student, StudentGroupMembership
 from app.db.models.subject import Subject, SubjectType
 from app.db.models.teaching_assignment import AssignmentMode, TeachingAssignment
 from app.db.models.timetable_run import TimetableRun
@@ -24,6 +25,8 @@ __all__ = [
     "Room",
     "RoomType",
     "School",
+    "Student",
+    "StudentGroupMembership",
     "Subject",
     "SubjectType",
     "AssignmentMode",

@@ -298,6 +298,34 @@ describe("constraints page", () => {
 describe("import page", () => {
   const xlsx = () => new File(["fake"], "data.xlsx", { type: "application/octet-stream" });
 
+  it("imports a student roster into a new batch under a selected parent group", async () => {
+    const calls = mockApi({
+      "GET /data/summary": {},
+      "GET /groups": [{ id: 3, code: "Y1", name: "Year 1", course_id: 2, is_active: true }],
+      "GET /courses": [{ id: 2, code: "CSE", name: "Computer Science", is_active: true }],
+      "POST /data/student-roster": { ok: true, counts: { Students: 1 }, issues: [] },
+    });
+    renderApp("/import");
+    await userEvent.click(await screen.findByRole("button", { name: "Student rosters" }));
+    await userEvent.selectOptions(screen.getByLabelText("Import into"), "new");
+    await screen.findByRole("option", { name: "CSE · Computer Science" });
+    await userEvent.selectOptions(screen.getByLabelText("Course"), "2");
+    await userEvent.selectOptions(screen.getByLabelText("Type"), "BATCH");
+    await userEvent.selectOptions(screen.getByLabelText("Parent group"), "3");
+    await userEvent.type(screen.getByLabelText("Group or batch code"), "Y1-B1");
+    await userEvent.type(screen.getByLabelText("Group or batch name"), "Batch 1");
+    await userEvent.type(screen.getByLabelText(/Student email domain/), "example.edu");
+    await userEvent.upload(screen.getByLabelText("Student roster workbook"), xlsx());
+    await userEvent.click(screen.getByRole("button", { name: "Import students" }));
+    expect(await screen.findByText("Import complete")).toBeInTheDocument();
+    const body = calls.find((call) => call.method === "POST" && call.path === "/data/student-roster")
+      ?.body as FormData;
+    expect(body.get("parent_group_id")).toBe("3");
+    expect(body.get("email_domain")).toBe("example.edu");
+    expect(body.get("group_id")).toBeNull();
+    expect(body.get("workbook")).toMatchObject({ name: "data.xlsx" });
+  });
+
   it("uploads a workbook and reports counts", async () => {
     const calls = mockApi({
       "GET /data/summary": { teaching_assignments: 0, schools: 0 },

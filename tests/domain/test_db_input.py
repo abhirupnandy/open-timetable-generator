@@ -17,6 +17,8 @@ def test_build_timetable_input_from_seeded_database(seeded_session_factory) -> N
     assert len(timetable_input.sessions) == 176
     assert len(timetable_input.rooms or ()) == 100
     assert len(timetable_input.academic_group_capacities or {}) == 8
+    assert timetable_input.academic_group_student_ids is not None
+    assert sorted(map(len, timetable_input.academic_group_student_ids.values())) == [1, 2]
     assert all(session.duration_periods > 0 for session in timetable_input.sessions)
     assert timetable_input.faculty_designations is not None
     assert set(timetable_input.faculty_designations.values()) <= {

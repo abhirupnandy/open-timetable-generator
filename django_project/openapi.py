@@ -224,6 +224,20 @@ def add_records(paths, schemas):
             ),
         }
 
+    roster = obj(
+        {"student_codes": array({**STRING, "minLength": 1, "maxLength": 50})}, "student_codes"
+    )
+    paths["/groups/{group_id}/students"] = {
+        "parameters": [param("group_id", INTEGER, "Academic group ID.", location="path")],
+        "get": operation("Records", "List direct student memberships", roster,
+                         access=STAFF, errors=(404,)),
+        "put": operation(
+            "Records", "Replace direct student memberships", roster,
+            access=STAFF, body=roster, errors=(404, 422),
+            description="Link imported enrollment numbers to the group.",
+        ),
+    }
+
     row, create, _ = record_schemas(RoomAllocation, defaults={"is_active": True})
     schemas.update(RoomAllocation=row, RoomAllocationCreate=create)
     response = ref("RoomAllocation")
@@ -402,6 +416,9 @@ def add_workbooks(paths):
         "message",
     )
     tag = "Workbooks"
+    import_result = obj(
+        {"ok": BOOLEAN, "counts": counts, "issues": array(issue)}, "ok", "counts", "issues"
+    )
     paths.update(
         {
             "/data/template": {
@@ -439,12 +456,7 @@ def add_workbooks(paths):
                 "post": operation(
                     tag,
                     "Import a scheduling workbook",
-                    obj(
-                        {"ok": BOOLEAN, "counts": counts, "issues": array(issue)},
-                        "ok",
-                        "counts",
-                        "issues",
-                    ),
+                    import_result,
                     access=GLOBAL,
                     errors=(400, 413),
                     body=BINARY,
@@ -454,6 +466,39 @@ def add_workbooks(paths):
                         "scheduling data. Validation issues return HTTP 200 with ok=false."
                     ),
                 )
+            },
+            "/data/student-roster": {
+                "get": operation(
+                    tag, "Download the student roster template", BINARY, access=GLOBAL, media=XLSX
+                ),
+                "post": operation(
+                    tag,
+                    "Import a roster into an existing or new group",
+                    import_result,
+                    access=GLOBAL,
+                    errors=(413,),
+                    body=obj(
+                        {
+                            "workbook": BINARY,
+                            "email_domain": STRING,
+                            "group_id": INTEGER,
+                            "course_id": INTEGER,
+                            "group_type": enum(GroupType),
+                            "code": STRING,
+                            "name": STRING,
+                            "parent_group_id": INTEGER,
+                            "capacity": INTEGER,
+                            "replace": BOOLEAN,
+                        },
+                        "workbook",
+                        "email_domain",
+                    ),
+                    upload_media="multipart/form-data",
+                    description=(
+                        "Supply group_id for an existing group, or course_id, group_type, code "
+                        "and name for a new group. A new batch also needs a parent_group_id."
+                    ),
+                ),
             },
             "/data/summary": {
                 "get": operation(tag, "Get scheduling record counts", counts, access=STAFF)

@@ -1,12 +1,18 @@
+from dataclasses import replace
+
 from app.domain.availability import AvailabilityWindow
+from app.domain.hard_constraints import HardConflictReason
+from app.domain.placement import SessionPlacement, placements_overlap
 from app.domain.problem import SchedulingProblem
 from app.domain.resource_availability import ResourceAvailability
 from app.domain.room import RoomType, SchedulingRoom
+from app.domain.schedule import Timetable
 from app.domain.timetable import (
     Day,
     SchedulingSession,
     TimetableInput,
 )
+from app.domain.validator import validate_timetable
 from app.optimisation.solver import solve
 
 
@@ -73,6 +79,37 @@ def test_solver_places_every_session():
         "assignment:1:session:1",
         "assignment:2:session:1",
     }
+
+
+def test_cohort_sharing_a_student_with_a_year_batch_cannot_overlap_the_year_group():
+    year, cohort = (
+        replace(session, duration_periods=1, mode="ONLINE", required_room_type=None)
+        for session in make_problem().sessions
+    )
+    disjoint = replace(
+        cohort, id="third", teaching_assignment_id=3, academic_group_id=3, faculty_id=3
+    )
+    timetable_input = TimetableInput(
+        days=(Day.MONDAY,),
+        periods_per_day=2,
+        sessions=(year, cohort, disjoint),
+        academic_group_parent_ids={1: None, 2: None, 3: None, 4: 1},
+        academic_group_student_ids={2: (10, 11), 3: (12,), 4: (10, 13)},
+    )
+    result = solve(SchedulingProblem(timetable_input))
+    placements = {placement.session.id: placement for placement in result.timetable.placements}
+    assert not placements_overlap(placements[year.id], placements[cohort.id])
+    assert any(
+        placements_overlap(placements[disjoint.id], placements[session.id])
+        for session in (year, cohort)
+    )
+
+    invalid = Timetable(tuple(SessionPlacement(s, Day.MONDAY, 1) for s in (year, cohort, disjoint)))
+    conflicts = validate_timetable(invalid, timetable_input=timetable_input).conflicts
+    assert [
+        (conflict.first_session_id, conflict.second_session_id, conflict.reasons)
+        for conflict in conflicts
+    ] == [(year.id, cohort.id, (HardConflictReason.ACADEMIC_GROUP,))]
 
 
 def test_solver_returns_valid_grid_positions():

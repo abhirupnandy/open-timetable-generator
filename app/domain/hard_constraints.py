@@ -7,6 +7,7 @@ from app.domain.conflicts import (
     faculty_conflict,
 )
 from app.domain.placement import SessionPlacement
+from app.domain.populations import GroupHierarchy
 
 
 class HardConflictReason(StrEnum):
@@ -19,6 +20,8 @@ def hard_conflict_reasons(
     first: SessionPlacement,
     second: SessionPlacement,
     academic_group_parent_ids: dict[int, int | None] | None = None,
+    *,
+    hierarchy: GroupHierarchy | None = None,
 ) -> tuple[HardConflictReason, ...]:
     """Return all supported hard-constraint violations between two placements."""
 
@@ -31,6 +34,7 @@ def hard_conflict_reasons(
         first,
         second,
         academic_group_parent_ids,
+        hierarchy=hierarchy,
     ):
         reasons.append(HardConflictReason.ACADEMIC_GROUP)
 
@@ -41,6 +45,8 @@ def has_hard_conflict(
     first: SessionPlacement,
     second: SessionPlacement,
     academic_group_parent_ids: dict[int, int | None] | None = None,
+    *,
+    hierarchy: GroupHierarchy | None = None,
 ) -> bool:
     """Return whether two placements violate a supported hard constraint."""
 
@@ -49,5 +55,6 @@ def has_hard_conflict(
             first,
             second,
             academic_group_parent_ids,
+            hierarchy=hierarchy,
         )
     )

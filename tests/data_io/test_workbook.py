@@ -63,6 +63,7 @@ def test_example_template_survives_import_and_export(tmp_path):
         result = import_workbook(db, exported)
         assert result.ok, result.issues
         assert result.counts["RoomAllocations"] == 1
+        assert export_rows(db)["StudentMemberships"] == EXAMPLE_ROWS["StudentMemberships"]
         scholar = db.scalars(select(Faculty).where(Faculty.employee_id == "HUM004")).one()
         assert scholar.allowed_days == ["MONDAY", "TUESDAY", "WEDNESDAY"]
 

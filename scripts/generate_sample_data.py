@@ -41,6 +41,7 @@ COLUMNS = {
         "capacity",
         "is_active",
     ),
+    "StudentMemberships": ("enrollment_number", "group_code", "name", "email"),
     "Assignments": (
         "subject_code",
         "group_code",
@@ -146,6 +147,13 @@ def main() -> None:
     for code, _, _school in courses:
         group = f"{code}-Y1"
         row(ws, [group, f"{code} Year 1", "GROUP", code, None, 50, True])
+
+    for number, group, name in (
+        ("DEMO1001", "BTECH-AI-Y1", "Mira Anand"),
+        ("DEMO1002", "BTECH-AI-Y1", "Kiran Rao"),
+        ("DEMO1003", "BTECH-CSE-Y1", "Tara Sen"),
+    ):
+        row("StudentMemberships", [number, group, name, f"{number}@example.edu"])
 
     ws = "Assignments"
     # Every catalogue subject has a valid teaching assignment.

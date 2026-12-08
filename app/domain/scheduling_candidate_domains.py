@@ -42,10 +42,7 @@ def build_scheduling_candidate_domains(
     timetable_input = problem.timetable_input
 
     if hierarchy is None:
-        hierarchy = GroupHierarchy(
-            timetable_input.academic_group_parent_ids,
-            (session.academic_group_id for session in timetable_input.sessions),
-        )
+        hierarchy = GroupHierarchy.from_input(timetable_input)
 
     forbid_across_lunch = config.constraints.no_session_across_lunch.mode == ConstraintMode.HARD
     apply_locks = config.hard.locked_sessions.enabled

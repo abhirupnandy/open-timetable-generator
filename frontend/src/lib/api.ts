@@ -46,6 +46,7 @@ interface RequestOptions {
   method?: string;
   body?: unknown;
   raw?: Blob;
+  form?: FormData;
 }
 
 export async function request<T>(path: string, init: RequestOptions = {}): Promise<T> {
@@ -58,7 +59,7 @@ export async function request<T>(path: string, init: RequestOptions = {}): Promi
         : init.body !== undefined
           ? { "Content-Type": "application/json" }
           : undefined,
-      body: init.raw ?? (init.body !== undefined ? JSON.stringify(init.body) : undefined),
+      body: init.form ?? init.raw ?? (init.body !== undefined ? JSON.stringify(init.body) : undefined),
     });
   } catch (error) {
     throw new ApiError(
@@ -159,9 +160,12 @@ export const api = {
 
   dataSummary: () => request<DataSummary>("/data/summary"),
   importData: (file: Blob) => request<ImportResult>("/data/import", { method: "POST", raw: file }),
+  importStudentRoster: (form: FormData) =>
+    request<ImportResult>("/data/student-roster", { method: "POST", form }),
   clearData: () => request<Record<string, number>>("/data/clear", { method: "POST" }),
   templateUrl: `${API_BASE}/data/template`,
   blankTemplateUrl: `${API_BASE}/data/template?blank=true`,
   sampleUrl: `${API_BASE}/data/sample`,
   exportUrl: `${API_BASE}/data/export`,
+  studentRosterTemplateUrl: `${API_BASE}/data/student-roster`,
 };

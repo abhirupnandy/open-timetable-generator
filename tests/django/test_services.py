@@ -16,6 +16,83 @@ def test_django_solver_adapter_returns_domain_input(django_database):
     assert isinstance(result.sessions, tuple)
 
 
+def test_student_roster_import_creates_batches_and_reuses_student_profiles(django_database):
+    from types import SimpleNamespace
+    from unittest.mock import patch
+
+    from django.core.files.uploadedfile import SimpleUploadedFile
+    from django.test import Client
+
+    from app.data_io.workbook import build_workbook, student_roster_template, workbook_bytes
+    from records.models import AcademicGroup, Student
+    from timetable.django_workbook import export_rows_django, import_workbook_django
+
+    assert import_workbook_django(workbook_bytes(build_workbook(examples=True))).ok
+    year = AcademicGroup.objects.get(code="CSE-Y1-A")
+    cohort = AcademicGroup.objects.get(code="ECE-Y1-A")
+    outside = AcademicGroup.objects.get(code="MBA-Y1-A")
+    client = Client()
+
+    def post_roster(rows, **fields):
+        workbook = student_roster_template()
+        for row in rows:
+            workbook["Students"].append(row)
+        return client.post("/api/v1/data/student-roster", {
+            "workbook": SimpleUploadedFile("roster.xlsx", workbook_bytes(workbook)),
+            "email_domain": "example.edu",
+            **fields,
+        }).json()
+
+    global_admin = SimpleNamespace(role="ADMIN", school_id=None)
+    with patch("records.views._token_user", return_value=global_admin):
+        target = {
+            "course_id": year.course_id, "parent_group_id": year.id, "group_type": "BATCH",
+            "code": "CSE-NEW", "name": "New batch",
+        }
+        assert not post_roster([("00042", "Mira Anand"), ("00042", "Kiran Rao")], **target)["ok"]
+        assert not AcademicGroup.objects.filter(code="CSE-NEW").exists()
+        assert not Student.objects.filter(enrollment_number="00042").exists()
+        assert post_roster([("00042", "Mira Anand")], **target)["ok"]
+        assert post_roster(
+            [("00042", "Mira Anand"), ("00043", "Tara Sen")], group_id=cohort.id
+        )["ok"]
+        assert post_roster([("00042", "Mira T. Anand")], group_id=cohort.id, replace="on")["ok"]
+        assert list(cohort.students.values_list("enrollment_number", flat=True)) == ["00042"]
+
+    batch = AcademicGroup.objects.get(code="CSE-NEW")
+    assert batch.parent_group_id == year.id
+    user = SimpleNamespace(role="ADMIN", school_id=year.course.school_id)
+    with patch("records.views._token_user", return_value=user):
+        for group in (batch, cohort):
+            url = f"/api/v1/groups/{group.id}/students"
+            response = client.put(url, {"student_codes": ["00042"]}, "application/json")
+            assert response.status_code == 200
+            assert client.get(url).json() == {"student_codes": ["00042"]}
+        assert client.get(f"/api/v1/groups/{outside.id}/students").status_code == 404
+        assert client.put(
+            f"/api/v1/groups/{outside.id}/students",
+            {"student_codes": ["00042"]},
+            "application/json",
+        ).status_code == 404
+
+    student = Student.objects.get(enrollment_number="00042")
+    assert (student.name, student.email) == ("Mira T. Anand", "00042@example.edu")
+    assert set(student.groups.values_list("id", flat=True)) == {batch.id, cohort.id}
+    timetable_input = build_timetable_input_from_django()
+    rosters = timetable_input.academic_group_student_ids
+    assert rosters[batch.id] == rosters[cohort.id] == (student.id,)
+    assert timetable_input.academic_group_capacities[batch.id] == 1
+    rows = export_rows_django()
+    assert {
+        row["group_code"] for row in rows["StudentMemberships"]
+        if row["enrollment_number"] == "00042"
+    } == {batch.code, cohort.code}
+    assert import_workbook_django(workbook_bytes(build_workbook(rows))).ok
+    imported = Student.objects.get(enrollment_number="00042")
+    assert imported.groups.count() == 2
+    assert (imported.name, imported.email) == ("Mira T. Anand", "00042@example.edu")
+
+
 def test_workbook_replacement_preserves_account_school_by_code(django_database):
     from datetime import UTC, datetime
 

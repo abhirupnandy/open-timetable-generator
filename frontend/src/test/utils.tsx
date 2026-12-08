@@ -21,8 +21,9 @@ export function mockApi(overrides: Routes) {
   const fetchMock = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
     const url = String(input).replace(/^\/api\/v1/, "");
     const method = init?.method ?? "GET";
-    const body =
-      init?.body instanceof Blob ? init.body : init?.body ? JSON.parse(String(init.body)) : undefined;
+    const payload = init?.body;
+    const body = payload instanceof Blob || payload instanceof FormData
+      ? payload : payload ? JSON.parse(String(payload)) : undefined;
     calls.push({ method, path: url, body });
     const key = `${method} ${url}`;
     if (!(key in routes)) {

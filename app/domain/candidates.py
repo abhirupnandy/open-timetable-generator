@@ -79,7 +79,7 @@ def candidate_placements(
 
     if apply_group_blocks and timetable_input.group_blocked_slots:
         if hierarchy is None:
-            hierarchy = GroupHierarchy(timetable_input.academic_group_parent_ids)
+            hierarchy = GroupHierarchy.from_input(timetable_input)
 
         relevant_blocks = [
             block

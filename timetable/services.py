@@ -34,6 +34,11 @@ def build_timetable_input_from_django(
         .select_related("course", "parent_group")
         .order_by("id")
     )
+    student_ids = defaultdict(list)
+    for group_id, student_id in record_models.StudentGroupMembership.objects.filter(
+        academic_group__is_active=True
+    ).order_by("student_id").values_list("academic_group_id", "student_id"):
+        student_ids[group_id].append(student_id)
     faculty = tuple(
         record_models.Faculty.objects.filter(is_active=True).select_related("school").order_by("id")
     )
@@ -110,6 +115,7 @@ def build_timetable_input_from_django(
             group.id: group.capacity for group in groups if group.capacity is not None
         },
         academic_group_parent_ids={group.id: group.parent_group_id for group in groups},
+        academic_group_student_ids={key: tuple(ids) for key, ids in student_ids.items()} or None,
         faculty_designations={member.id: member.designation for member in faculty},
         faculty_time_preferences={member.id: member.time_preference for member in faculty},
         faculty_availability=(

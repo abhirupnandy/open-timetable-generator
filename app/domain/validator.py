@@ -4,7 +4,7 @@ Checks a finished timetable against every hard rule without using solver
 variables, so it can catch modelling bugs in the CP-SAT formulation.
 
 * ``conflicts``: pairs of overlapping sessions sharing a faculty member,
-  students (via the group hierarchy) or a room.
+  students (via memberships and the group hierarchy) or a room.
 * ``violations``: single-session or aggregate rule failures (grid, rooms,
   blocked slots, locks, workload, span, optional hard constraints).
   These are only checked when ``timetable_input`` is supplied.
@@ -19,10 +19,7 @@ from enum import StrEnum
 from app.core.timetable_config import ConstraintMode, TimetableConfig
 from app.domain.calendar import DEFAULT_PERIOD_TIMES
 from app.domain.candidates import crosses_lunch
-from app.domain.hard_constraints import (
-    HardConflictReason,
-    hard_conflict_reasons,
-)
+from app.domain.hard_constraints import HardConflictReason, hard_conflict_reasons
 from app.domain.placement import SessionPlacement, placements_overlap
 from app.domain.populations import GroupHierarchy
 from app.domain.schedule import Timetable
@@ -89,7 +86,7 @@ class ValidationResult:
 
 def _pairwise_conflicts(
     timetable: Timetable,
-    academic_group_parent_ids: dict[int, int | None] | None,
+    hierarchy: GroupHierarchy,
 ) -> list[HardConflict]:
     rooms = {
         assignment.placement.session.id: assignment.room.id
@@ -106,14 +103,12 @@ def _pairwise_conflicts(
     for placements in by_day.values():
         for index, first in enumerate(placements):
             for second in placements[index + 1 :]:
-                reasons = list(hard_conflict_reasons(first, second, academic_group_parent_ids))
+                if not placements_overlap(first, second):
+                    continue
 
+                reasons = list(hard_conflict_reasons(first, second, hierarchy=hierarchy))
                 first_room = rooms.get(first.session.id)
-                if (
-                    first_room is not None
-                    and first_room == rooms.get(second.session.id)
-                    and placements_overlap(first, second)
-                ):
+                if first_room is not None and first_room == rooms.get(second.session.id):
                     reasons.append(HardConflictReason.ROOM)
 
                 if reasons:
@@ -143,10 +138,7 @@ def _rule_violations(
     def add(reason: HardViolationReason, message: str, session_id: str | None = None) -> None:
         violations.append(HardViolation(reason, message, session_id))
 
-    hierarchy = GroupHierarchy(
-        timetable_input.academic_group_parent_ids,
-        (session.academic_group_id for session in timetable_input.sessions),
-    )
+    hierarchy = GroupHierarchy.from_input(timetable_input)
     rooms = {
         assignment.placement.session.id: assignment.room
         for assignment in timetable.room_assignments
@@ -417,7 +409,11 @@ def validate_timetable(
     if academic_group_parent_ids is None and timetable_input is not None:
         academic_group_parent_ids = timetable_input.academic_group_parent_ids
 
-    conflicts = _pairwise_conflicts(timetable, academic_group_parent_ids)
+    hierarchy = GroupHierarchy(
+        academic_group_parent_ids,
+        student_ids=timetable_input.academic_group_student_ids if timetable_input else None,
+    )
+    conflicts = _pairwise_conflicts(timetable, hierarchy)
 
     violations: list[HardViolation] = []
     if timetable_input is not None:

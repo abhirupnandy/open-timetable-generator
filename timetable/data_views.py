@@ -10,7 +10,8 @@ from django.views.decorators.csrf import csrf_exempt
 
 from accounts.models import User
 from accounts.scope import room_scope_queryset, scope_queryset, user_school_ids
-from app.data_io.workbook import build_workbook, workbook_bytes
+from app.data_io.importer import ImportIssue, ImportResult
+from app.data_io.workbook import build_workbook, student_roster_template, workbook_bytes
 from records.models import (
     AcademicGroup,
     Course,
@@ -20,6 +21,8 @@ from records.models import (
     RoomAllocation,
     School,
     SessionLock,
+    Student,
+    StudentGroupMembership,
     Subject,
     TeachingAssignment,
     Unavailability,
@@ -27,6 +30,7 @@ from records.models import (
 from records.views import _staff
 
 from .django_workbook import export_rows_django, import_workbook_django
+from .student_rosters import StudentRosterForm, import_student_roster
 
 SAMPLE_PATH = Path(__file__).resolve().parents[1] / "samples" / "sample_data.xlsx"
 XLSX = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
@@ -95,6 +99,9 @@ def summary(request):
         "academic_groups": scope_queryset(
             AcademicGroup.objects.all(), user, "course__school_id"
         ).count(),
+        "students": scope_queryset(
+            StudentGroupMembership.objects.all(), user, "academic_group__course__school_id"
+        ).values("student_id").distinct().count(),
         "teaching_assignments": assignments.count(),
         "unavailability": Unavailability.objects.filter(
             Q(resource_type="FACULTY", resource_id__in=faculty.values("id"))
@@ -136,6 +143,31 @@ def export_data(request):
 
 
 @csrf_exempt
+def student_roster(request):
+    error = _global_staff(request)
+    if error:
+        return error
+    if request.method == "GET":
+        return _xlsx(workbook_bytes(student_roster_template()), "student_roster_template.xlsx")
+    if request.method != "POST":
+        return JsonResponse({"detail": "Method not allowed"}, status=405)
+
+    form = StudentRosterForm(request.POST, request.FILES)
+    if not form.is_valid():
+        result = ImportResult(ok=False, issues=[
+            ImportIssue("(import)", None, field, message)
+            for field, errors in form.errors.items()
+            for message in errors
+        ])
+        return JsonResponse(result.as_dict())
+    workbook = form.cleaned_data["workbook"]
+    if workbook.size > MAX_UPLOAD_BYTES:
+        return JsonResponse({"detail": "Workbook is larger than 20 MB"}, status=413)
+    result = import_student_roster(workbook.read(), form.cleaned_data)
+    return JsonResponse(result.as_dict())
+
+
+@csrf_exempt
 def clear_data(request):
     user, error = _staff(request)
     if error:
@@ -151,6 +183,8 @@ def clear_data(request):
         GroupBlockedSlot,
         Unavailability,
         TeachingAssignment,
+        StudentGroupMembership,
+        Student,
         AcademicGroup,
         Subject,
         RoomAllocation,

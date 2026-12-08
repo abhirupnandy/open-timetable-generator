@@ -75,11 +75,15 @@ urlpatterns = [
     path("api/v1/data/summary", data_views.summary, name="data-summary"),
     path("api/v1/data/import", data_views.import_data, name="data-import"),
     path("api/v1/data/export", data_views.export_data, name="data-export"),
+    path("api/v1/data/student-roster", data_views.student_roster, name="student-roster"),
     path("api/v1/data/clear", data_views.clear_data, name="data-clear"),
     path("api/v1/schools", record_views.schools, name="schools"),
     path("api/v1/schools/<int:school_id>", record_views.school_detail, name="school-detail"),
     path("api/v1/faculty", record_views.faculty, name="faculty"),
     path("api/v1/faculty/<int:faculty_id>", record_views.faculty_detail, name="faculty-detail"),
+    path(
+        "api/v1/groups/<int:group_id>/students", record_views.group_students, name="group-students"
+    ),
     path("api/v1/<str:resource>", record_views.resource_list, name="resource-list"),
     path(
         "api/v1/<str:resource>/<int:row_id>",

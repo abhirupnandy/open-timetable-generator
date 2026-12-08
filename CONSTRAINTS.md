@@ -28,7 +28,9 @@ by the builders in `constraints.py`. Only `calculate_s2_penalty` from
 ### Always-on, baked into model structure
 - Each session scheduled exactly once — `model_context.py:218`
 - No faculty double-booking — `model_context.py:245-247, 280-281`
-- No student/academic-group double-booking — `model_context.py:248-250`
+- No student/academic-group double-booking. The solver checks the group hierarchy and
+  explicit student memberships, including memberships inherited from batches
+  (`model_context.py`). The independent validator checks both as well.
 - No room double-booking — `model_context.py:251-253`
 - Session fits within the day (valid start/duration) — `domain/candidates.py:59-62`
 - Room type suitability (`required_room_type`) — `domain/room_suitability.py:17-19`

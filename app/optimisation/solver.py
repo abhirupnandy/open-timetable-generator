@@ -125,10 +125,7 @@ def build_model(
     config = config or TimetableConfig()
     timetable_input = problem.timetable_input
 
-    hierarchy = GroupHierarchy(
-        timetable_input.academic_group_parent_ids,
-        (session.academic_group_id for session in timetable_input.sessions),
-    )
+    hierarchy = GroupHierarchy.from_input(timetable_input)
 
     diagnostics = run_presolve_checks(timetable_input, config, hierarchy)
     errors = [item for item in diagnostics if item.severity == "error"]

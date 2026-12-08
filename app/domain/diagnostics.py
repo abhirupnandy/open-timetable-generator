@@ -452,10 +452,7 @@ def run_presolve_checks(
     """Run all aggregate pre-solve checks (domains are checked separately)."""
 
     if hierarchy is None:
-        hierarchy = GroupHierarchy(
-            timetable_input.academic_group_parent_ids,
-            (session.academic_group_id for session in timetable_input.sessions),
-        )
+        hierarchy = GroupHierarchy.from_input(timetable_input)
 
     return [
         *check_faculty_hours(timetable_input, config),

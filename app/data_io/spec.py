@@ -53,6 +53,16 @@ def _enum(enum) -> tuple[str, ...]:
 ACTIVE = Column("is_active", "bool", default=True, description="TRUE / FALSE (default TRUE)")
 DAY = Column("day", "enum", required=True, choices=_enum(Weekday))
 
+STUDENT_ROSTER = Sheet(
+    "Students",
+    "One student per row. Format enrollment numbers as text to preserve leading zeros.",
+    (
+        Column("enrollment_number", required=True, max_length=50),
+        Column("name", required=True, max_length=150),
+    ),
+    keys=("enrollment_number",),
+)
+
 SHEETS: tuple[Sheet, ...] = (
     Sheet(
         "Schools",
@@ -162,6 +172,20 @@ SHEETS: tuple[Sheet, ...] = (
             ACTIVE,
         ),
         keys=("code",),
+    ),
+    Sheet(
+        "StudentMemberships",
+        "Link each enrollment number to the group, batch or cohort the student attends. "
+        "Reuse the same number for that student. Parent groups inherit "
+        "their batches' memberships.",
+        (
+            STUDENT_ROSTER.column("enrollment_number"),
+            Column("group_code", "ref", required=True, ref_sheet="Groups"),
+            Column("name", max_length=150),
+            Column("email", max_length=254, description="Address based on enrollment number"),
+        ),
+        optional=True,
+        keys=("enrollment_number", "group_code"),
     ),
     Sheet(
         "Assignments",

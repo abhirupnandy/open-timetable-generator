@@ -5,6 +5,7 @@ from collections.abc import Iterable
 from app.core.timetable_config import CalendarConfig, load_timetable_config
 from app.db.models import TeachingAssignment
 from app.db.models.subject import SubjectType
+from app.domain.populations import GroupHierarchy
 from app.domain.resource_availability import ResourceAvailability
 from app.domain.room import SchedulingRoom
 from app.domain.session_expansion import expand_teaching_assignment
@@ -36,6 +37,7 @@ def build_timetable_input(
     faculty_preferred_day_off: dict[int, Day] | None = None,
     previous_placements: dict[str, PreviousPlacement] | None = None,
     course_school_ids: dict[int, int] | None = None,
+    academic_group_student_ids: dict[int, tuple[int, ...]] | None = None,
 ) -> TimetableInput:
     """Build the solver-independent timetable input from database assignments.
 
@@ -100,6 +102,18 @@ def build_timetable_input(
         )
     )
 
+    if academic_group_student_ids:
+        hierarchy = GroupHierarchy(
+            academic_group_parent_ids, academic_group_student_ids,
+            student_ids=academic_group_student_ids,
+        )
+        capacities = dict(academic_group_capacities or {})
+        for group_id in hierarchy.group_ids:
+            count = len(hierarchy.students_of(group_id))
+            if count:
+                capacities[group_id] = max(count, capacities.get(group_id, 0))
+        academic_group_capacities = capacities or academic_group_capacities
+
     return TimetableInput(
         days=days,
         periods_per_day=periods_per_day,
@@ -119,4 +133,5 @@ def build_timetable_input(
         faculty_preferred_day_off=faculty_preferred_day_off,
         previous_placements=previous_placements,
         course_school_ids=course_school_ids,
+        academic_group_student_ids=academic_group_student_ids,
     )

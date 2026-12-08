@@ -15,6 +15,7 @@ from datetime import UTC, datetime
 from io import BytesIO
 from zipfile import BadZipFile
 
+from email_validator import validate_email
 from openpyxl import load_workbook
 from openpyxl.utils.exceptions import InvalidFileException
 from sqlalchemy import delete, text
@@ -35,6 +36,8 @@ from app.db.models import (
     RoomType,
     School,
     SessionLock,
+    Student,
+    StudentGroupMembership,
     Subject,
     SubjectType,
     TeachingAssignment,
@@ -160,7 +163,9 @@ def _convert(column: Column, raw: object) -> tuple[object, str | None]:
     raise AssertionError(column.kind)
 
 
-def parse_workbook(data: bytes) -> tuple[dict[str, list[tuple[int, Record]]], list[ImportIssue]]:
+def parse_workbook(
+    data: bytes, *, sheets: tuple[Sheet, ...] = SHEETS
+) -> tuple[dict[str, list[tuple[int, Record]]], list[ImportIssue]]:
     """Read every data sheet into ``(row_number, record)`` pairs."""
 
     issues: list[ImportIssue] = []
@@ -174,7 +179,7 @@ def parse_workbook(data: bytes) -> tuple[dict[str, list[tuple[int, Record]]], li
     sheet_lookup = {name.strip().lower(): name for name in workbook.sheetnames}
     legacy_subjects = False
 
-    for spec in SHEETS:
+    for spec in sheets:
         actual = sheet_lookup.get(spec.name.lower())
         if actual is None:
             if not spec.optional:
@@ -204,6 +209,9 @@ def parse_workbook(data: bytes) -> tuple[dict[str, list[tuple[int, Record]]], li
 
         if spec.name == "Subjects":
             legacy_subjects = "school_code" not in positions
+        if spec.name == "StudentMemberships" and "enrollment_number" not in positions:
+            if "student_code" in positions:
+                positions["enrollment_number"] = positions["student_code"]
         missing = [column.name for column in spec.columns if column.name not in positions]
         required_missing = [name for name in missing if spec.column(name).required]
         if required_missing:
@@ -275,6 +283,27 @@ def _check_unique(spec: Sheet, rows, column: str, issues: list[ImportIssue]) -> 
     return {str(record[column]) for _, record in rows if record.get(column) is not None}
 
 
+def student_email(enrollment_number: str, email: str) -> str:
+    """Validate an enrollment-based email address without making DNS requests."""
+    address = validate_email(email, check_deliverability=False, test_environment=True)
+    if address.local_part != enrollment_number:
+        raise ValueError("email must use the enrollment number before @")
+    if len(address.normalized) > 254:
+        raise ValueError("email must be at most 254 characters")
+    return address.normalized
+
+
+def student_profiles(rows: list[Record]) -> dict[str, Record]:
+    """Collect one student profile per enrollment number from validated memberships."""
+    profiles = {}
+    for row in rows:
+        number = row["enrollment_number"]
+        profile = profiles.setdefault(number, {"name": None, "email": None})
+        if row["email"]:
+            profile.update(name=row["name"], email=row["email"])
+    return profiles
+
+
 def validate(parsed: dict[str, list[tuple[int, Record]]]) -> list[ImportIssue]:
     issues: list[ImportIssue] = []
     sheet = SHEETS_BY_NAME
@@ -336,6 +365,33 @@ def validate(parsed: dict[str, list[tuple[int, Record]]]) -> list[ImportIssue]:
                             f"{value!r} is not a code on the {column.ref_sheet} sheet",
                         )
                     )
+
+    memberships = set()
+    profiles = {}
+    for row_number, record in parsed["StudentMemberships"]:
+        number = record["enrollment_number"]
+        key = (number, record["group_code"])
+        if key in memberships:
+            issues.append(ImportIssue(
+                "StudentMemberships", row_number, "enrollment_number",
+                "student is already listed in this group",
+            ))
+        memberships.add(key)
+        name, email = record["name"], record["email"]
+        if name and email:
+            try:
+                record["email"] = student_email(number, email)
+            except ValueError as exc:
+                issues.append(ImportIssue("StudentMemberships", row_number, "email", str(exc)))
+            profile = (name, record["email"])
+            if profiles.setdefault(number, profile) != profile:
+                issues.append(ImportIssue(
+                    "StudentMemberships", row_number, "enrollment_number",
+                    "name and email must agree across memberships for the same student",
+                ))
+        elif name or email:
+            column = "email" if name else "name"
+            issues.append(ImportIssue("StudentMemberships", row_number, column, "is required"))
 
     # Groups: parent must be in the same course; no cycles.
     groups = {
@@ -566,6 +622,8 @@ def _replace_all(db: Session, parsed: dict[str, list[tuple[int, Record]]]) -> di
         GroupBlockedSlot,
         Unavailability,
         TeachingAssignment,
+        StudentGroupMembership,
+        Student,
         AcademicGroup,
         Subject,
         Room,
@@ -678,6 +736,20 @@ def _replace_all(db: Session, parsed: dict[str, list[tuple[int, Record]]]) -> di
     for record in records("Groups"):
         if record["parent_group_code"]:
             groups[record["code"]].parent_group_id = groups[record["parent_group_code"]].id
+
+    students = {
+        number: Student(enrollment_number=number, **profile)
+        for number, profile in student_profiles(records("StudentMemberships")).items()
+    }
+    db.add_all(students.values())
+    db.flush()
+    db.add_all(
+        StudentGroupMembership(
+            student_id=students[record["enrollment_number"]].id,
+            academic_group_id=groups[record["group_code"]].id,
+        )
+        for record in records("StudentMemberships")
+    )
 
     assignments: dict[tuple, TeachingAssignment] = {}
     by_subject_group: dict[tuple, list[TeachingAssignment]] = defaultdict(list)

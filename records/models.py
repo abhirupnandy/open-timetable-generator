@@ -135,10 +135,26 @@ class Subject(models.Model):
         return f"{self.code} — {self.name}"
 
 
+class Student(models.Model):
+    enrollment_number = models.CharField(max_length=50, unique=True)
+    name = models.CharField(max_length=150, null=True, blank=True)
+    email = models.EmailField(max_length=254, null=True, blank=True)
+
+    class Meta:
+        managed = False
+        db_table = "students"
+
+    def __str__(self) -> str:
+        return self.enrollment_number
+
+
 class AcademicGroup(models.Model):
     code = models.CharField(max_length=50, unique=True)
     name = models.CharField(max_length=150)
     group_type = models.CharField(max_length=10)
+    students = models.ManyToManyField(
+        Student, through="StudentGroupMembership", related_name="groups"
+    )
     course = models.ForeignKey(Course, on_delete=models.DO_NOTHING, db_column="course_id")
     parent_group = models.ForeignKey(
         "self",
@@ -160,6 +176,20 @@ class AcademicGroup(models.Model):
 
     def __str__(self) -> str:
         return f"{self.code} — {self.name}"
+
+
+class StudentGroupMembership(models.Model):
+    academic_group = models.ForeignKey(AcademicGroup, on_delete=models.DO_NOTHING)
+    student = models.ForeignKey(Student, on_delete=models.DO_NOTHING)
+
+    class Meta:
+        managed = False
+        db_table = "student_group_memberships"
+        constraints = [
+            models.UniqueConstraint(
+                fields=["academic_group", "student"], name="uq_student_group_membership"
+            )
+        ]
 
 
 class TeachingAssignment(models.Model):

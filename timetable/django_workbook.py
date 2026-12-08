@@ -8,7 +8,13 @@ from datetime import UTC, datetime
 from django.db import IntegrityError, transaction
 
 from accounts.models import User
-from app.data_io.importer import ImportIssue, ImportResult, parse_workbook, validate
+from app.data_io.importer import (
+    ImportIssue,
+    ImportResult,
+    parse_workbook,
+    student_profiles,
+    validate,
+)
 from records.models import (
     AcademicGroup,
     Course,
@@ -18,6 +24,8 @@ from records.models import (
     RoomAllocation,
     School,
     SessionLock,
+    Student,
+    StudentGroupMembership,
     Subject,
     TeachingAssignment,
     Unavailability,
@@ -60,6 +68,8 @@ def import_workbook_django(data: bytes) -> ImportResult:
                 GroupBlockedSlot,
                 Unavailability,
                 TeachingAssignment,
+                StudentGroupMembership,
+                Student,
                 AcademicGroup,
                 Subject,
                 RoomAllocation,
@@ -133,6 +143,21 @@ def import_workbook_django(data: bytes) -> ImportResult:
                 if row["parent_group_code"]:
                     groups[row["code"]].parent_group = groups[row["parent_group_code"]]
                     groups[row["code"]].save(update_fields=["parent_group_id"])
+
+            students = {
+                student.enrollment_number: student.id
+                for student in Student.objects.bulk_create(
+                    Student(enrollment_number=number, **profile)
+                    for number, profile in student_profiles(records("StudentMemberships")).items()
+                )
+            }
+            StudentGroupMembership.objects.bulk_create(
+                StudentGroupMembership(
+                    student_id=students[row["enrollment_number"]],
+                    academic_group_id=groups[row["group_code"]].id,
+                )
+                for row in records("StudentMemberships")
+            )
 
             assignments = {}
             by_subject_group = defaultdict(list)
@@ -272,6 +297,15 @@ def export_rows_django() -> dict[str, list[dict[str, object]]]:
                 "is_active": item.is_active,
             }
             for item in groups
+        ],
+        "StudentMemberships": [
+            {"enrollment_number": number, "name": name, "email": email,
+             "group_code": group_code[group_id]}
+            for number, name, email, group_id in StudentGroupMembership.objects.order_by(
+                "academic_group_id", "student__enrollment_number"
+            ).values_list(
+                "student__enrollment_number", "student__name", "student__email", "academic_group_id"
+            )
         ],
         "Assignments": [
             {

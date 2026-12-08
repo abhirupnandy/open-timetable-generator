@@ -27,6 +27,7 @@ def _build_examples() -> dict[str, list[dict[str, object]]]:
             "Rooms",
             "Subjects",
             "Groups",
+            "StudentMemberships",
             "Assignments",
             "Unavailability",
             "GroupBlockedSlots",
@@ -239,6 +240,15 @@ def _build_examples() -> dict[str, list[dict[str, object]]]:
             "end_period": 2,
             "reason": "Maintenance",
         },
+    ]
+    rows["StudentMemberships"] = [
+        {"enrollment_number": number, "group_code": group, "name": name,
+         "email": f"{number}@example.edu"}
+        for number, group, name in (
+            ("DEMO0001", "CSE-Y1-A", "Mira Anand"),
+            ("DEMO0001", "CSE-Y1-A-B1", "Mira Anand"),
+            ("DEMO0002", "CSE-Y1-A-B2", "Kiran Rao"),
+        )
     ]
     rows["GroupBlockedSlots"] = [
         {"group_code": "CSE-Y1-A", "day": "WEDNESDAY", "period": 7, "label": "Sports"},

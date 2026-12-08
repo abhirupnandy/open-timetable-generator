@@ -13,6 +13,7 @@ from app.db.models import (
     ResourceType,
     Room,
     SessionLock,
+    StudentGroupMembership,
     TeachingAssignment,
     Unavailability,
 )
@@ -85,6 +86,14 @@ def build_timetable_input_from_db(
     )
 
     groups = tuple(db.scalars(select(AcademicGroup).where(AcademicGroup.is_active.is_(True))).all())
+    student_ids = defaultdict(list)
+    for group_id, student_id in db.execute(
+        select(StudentGroupMembership.academic_group_id, StudentGroupMembership.student_id)
+        .join(AcademicGroup)
+        .where(AcademicGroup.is_active.is_(True))
+        .order_by(StudentGroupMembership.student_id)
+    ):
+        student_ids[group_id].append(student_id)
 
     faculty = tuple(db.scalars(select(Faculty).where(Faculty.is_active.is_(True))).all())
 
@@ -158,6 +167,7 @@ def build_timetable_input_from_db(
             group.id: group.capacity for group in groups if group.capacity is not None
         },
         academic_group_parent_ids={group.id: group.parent_group_id for group in groups},
+        academic_group_student_ids={key: tuple(ids) for key, ids in student_ids.items()} or None,
         faculty_designations={member.id: member.designation.value for member in faculty},
         faculty_time_preferences={member.id: member.time_preference.value for member in faculty},
         faculty_availability=(

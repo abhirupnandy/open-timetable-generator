@@ -14,7 +14,14 @@ from sqlalchemy import select, text
 from sqlalchemy.orm import Session
 
 from app.data_io.examples import EXAMPLE_NOTE, EXAMPLE_ROWS
-from app.data_io.spec import INSTRUCTIONS_SHEET, SHEETS, SHEETS_BY_NAME, Column, Sheet
+from app.data_io.spec import (
+    INSTRUCTIONS_SHEET,
+    SHEETS,
+    SHEETS_BY_NAME,
+    STUDENT_ROSTER,
+    Column,
+    Sheet,
+)
 from app.db.models import (
     AcademicGroup,
     Course,
@@ -24,6 +31,8 @@ from app.db.models import (
     Room,
     School,
     SessionLock,
+    Student,
+    StudentGroupMembership,
     Subject,
     TeachingAssignment,
     Unavailability,
@@ -334,6 +343,8 @@ def _write_sheet(
         for index, value in enumerate(values):
             widths[index] = max(widths[index], len(str(value)) + 2 if value is not None else 0)
         for cell in sheet[sheet.max_row]:
+            if cell.data_type == "f":
+                cell.data_type = "s"
             cell.border = BORDER
             if highlight:
                 cell.fill = EXAMPLE_FILL
@@ -379,6 +390,14 @@ def workbook_bytes(workbook: Workbook) -> bytes:
     buffer = BytesIO()
     workbook.save(buffer)
     return buffer.getvalue()
+
+
+def student_roster_template() -> Workbook:
+    workbook = Workbook()
+    workbook.remove(workbook.active)
+    _write_sheet(workbook, STUDENT_ROSTER, ())
+    workbook[STUDENT_ROSTER.name].column_dimensions["A"].number_format = "@"
+    return workbook
 
 
 def export_rows(db: Session) -> dict[str, list[dict[str, object]]]:
@@ -468,6 +487,18 @@ def export_rows(db: Session) -> dict[str, list[dict[str, object]]]:
                 "is_active": item.is_active,
             }
             for item in groups
+        ],
+        "StudentMemberships": [
+            {"enrollment_number": number, "name": name, "email": email,
+             "group_code": group_code[group_id]}
+            for number, name, email, group_id in db.execute(
+                select(
+                    Student.enrollment_number, Student.name, Student.email,
+                    StudentGroupMembership.academic_group_id,
+                )
+                .join(StudentGroupMembership)
+                .order_by(StudentGroupMembership.academic_group_id, Student.enrollment_number)
+            )
         ],
         "Assignments": [
             {

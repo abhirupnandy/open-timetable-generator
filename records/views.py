@@ -3,7 +3,7 @@ from __future__ import annotations
 import json
 from datetime import UTC, datetime
 
-from django.db import IntegrityError
+from django.db import IntegrityError, transaction
 from django.db.models import Q
 from django.http import JsonResponse
 from django.views.decorators.csrf import csrf_exempt
@@ -20,6 +20,7 @@ from .models import (
     RoomAllocation,
     School,
     SessionLock,
+    Student,
     Subject,
     TeachingAssignment,
     Unavailability,
@@ -503,6 +504,50 @@ def _row_payload(row) -> dict:
                     or getattr(related, "employee_id", None)
                 )
     return values
+
+
+@csrf_exempt
+def group_students(request, group_id: int):
+    user, error = _staff(request)
+    if error:
+        return error
+    groups = scope_queryset(AcademicGroup.objects.all(), user, "course__school_id")
+    if request.method == "GET":
+        group = groups.filter(pk=group_id).first()
+        if group is None:
+            return _not_found("Group")
+        codes = list(
+            group.students.order_by("enrollment_number").values_list("enrollment_number", flat=True)
+        )
+        return JsonResponse({"student_codes": codes})
+    if request.method != "PUT":
+        return JsonResponse({"detail": "Method not allowed"}, status=405)
+
+    codes = _body(request).get("student_codes")
+    if not isinstance(codes, list) or any(
+        not isinstance(code, str) or not 1 <= len(code.strip()) <= 50
+        or not code.strip().isprintable()
+        for code in codes
+    ):
+        return JsonResponse(
+            {"detail": "student_codes must be a list of codes of 1 to 50 characters"}, status=422
+        )
+    codes = sorted({code.strip() for code in codes})
+    with transaction.atomic():
+        group = groups.select_for_update().filter(pk=group_id).first()
+        if group is None:
+            return _not_found("Group")
+        students = Student.objects.all()
+        school_ids = user_school_ids(user)
+        if school_ids is not None:
+            students = students.filter(groups__course__school_id__in=school_ids).distinct()
+        students = students.in_bulk(codes, field_name="enrollment_number")
+        if len(students) != len(codes):
+            return JsonResponse(
+                {"detail": "Import the student records before linking them"}, status=422
+            )
+        group.students.set(students.values())
+    return JsonResponse({"student_codes": codes})
 
 
 @csrf_exempt

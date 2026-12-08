@@ -10,6 +10,7 @@ pass over the candidates:
   population) and ``room_busy``, each equal to the sum of its covering
   candidates. Because they are Boolean this also enforces "at most one"
   per slot, which replaces the former pairwise overlap clauses.
+* Additional at-most-one constraints for students attending multiple groups.
 """
 
 from __future__ import annotations
@@ -211,6 +212,20 @@ def build_model_context(
     faculty_slot: dict[SlotKey, list[cp_model.IntVar]] = defaultdict(list)
     room_slot: dict[SlotKey, list[cp_model.IntVar]] = defaultdict(list)
     population_slot: dict[SlotKey, list[cp_model.IntVar]] = defaultdict(list)
+    student_slot: dict[SlotKey, list[cp_model.IntVar]] = defaultdict(list)
+    student_populations_by_group: dict[int, list[int]] = defaultdict(list)
+    if "group" not in disabled_overlap:
+        groups_by_student: dict[int, list[int]] = defaultdict(list)
+        for group_id in sorted({session.academic_group_id for session in problem.sessions}):
+            for student_id in hierarchy.students_of(group_id):
+                groups_by_student[student_id].append(group_id)
+        # Students with identical attendance need only one constraint per slot.
+        populations = sorted(
+            {tuple(groups) for groups in groups_by_student.values() if len(groups) > 1}
+        )
+        for population_id, groups in enumerate(populations):
+            for group_id in groups:
+                student_populations_by_group[group_id].append(population_id)
 
     for session_id, candidates in domains.items():
         variables = [
@@ -225,15 +240,22 @@ def build_model_context(
             placement = candidate.placement
             session = placement.session
             leaves = hierarchy.leaves_of(session.academic_group_id)
+            student_populations = student_populations_by_group.get(session.academic_group_id, ())
 
             for period in placement.occupied_periods:
                 faculty_slot[(session.faculty_id, placement.day, period)].append(var)
 
                 for leaf in leaves:
                     population_slot[(leaf, placement.day, period)].append(var)
+                for population_id in student_populations:
+                    student_slot[(population_id, placement.day, period)].append(var)
 
                 if candidate.room is not None:
                     room_slot[(candidate.room.id, placement.day, period)].append(var)
+
+    for covering in student_slot.values():
+        if len(covering) > 1:
+            model.add_at_most_one(covering)
 
     context.faculty_slot = dict(faculty_slot)
     context.room_slot = dict(room_slot)

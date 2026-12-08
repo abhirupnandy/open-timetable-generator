@@ -8,6 +8,7 @@ import { useToast } from "../components/Toasts";
 import { api } from "../lib/api";
 import { humanize } from "../lib/format";
 import type { ImportResult } from "../lib/types";
+import { StudentRosterImport } from "./StudentRosterImport";
 
 export function ImportData() {
   const queryClient = useQueryClient();
@@ -18,6 +19,7 @@ export function ImportData() {
   const [result, setResult] = useState<ImportResult | null>(null);
   const [issueFilter, setIssueFilter] = useState("");
   const [confirmClear, setConfirmClear] = useState(false);
+  const [mode, setMode] = useState<"scheduling" | "students">("scheduling");
 
   const summary = useQuery({ queryKey: ["data-summary"], queryFn: api.dataSummary });
 
@@ -69,7 +71,25 @@ export function ImportData() {
 
   return (
     <Page title="Import data">
-      <div className="steps">
+      <div className="toolbar">
+        <button className="button" aria-pressed={mode === "scheduling"} onClick={() => {
+          setMode("scheduling");
+          setResult(null);
+        }}>Scheduling workbook</button>
+        <button className="button" aria-pressed={mode === "students"} onClick={() => {
+          setMode("students");
+          setResult(null);
+        }}>Student rosters</button>
+      </div>
+      {mode === "students" ? (
+        <StudentRosterImport onResult={(response) => {
+          setResult(response);
+          if (response.ok) {
+            refresh();
+            toast("Student roster imported");
+          }
+        }} />
+      ) : <div className="steps">
         <div className="card step">
           <h2>
             <span className="step-number">1</span> Download the template
@@ -146,7 +166,7 @@ export function ImportData() {
             <span className="muted small">Importing replaces all existing data. Nothing changes if any row has an error.</span>
           </div>
         </div>
-      </div>
+      </div>}
 
       {result?.ok && (
         <div className="card success-card" role="status">
@@ -187,7 +207,7 @@ export function ImportData() {
               onChange={(event) => setIssueFilter(event.target.value)}
             />
           </div>
-          <p className="muted">Nothing was changed. Fix these cells in the workbook and upload it again.</p>
+          <p className="muted">Nothing was changed. Correct the reported problems and import again.</p>
           <div className="table-wrap">
             <table className="data">
               <thead>
@@ -247,7 +267,7 @@ export function ImportData() {
           </>
         }
       >
-        <p>Delete courses, faculty, rooms, subjects, groups, assignments, constraint inputs and schools without login accounts? Accounts and run history are kept.</p>
+        <p>Delete courses, faculty, rooms, subjects, students, groups, assignments, constraint inputs and schools without login accounts? Accounts and run history are kept.</p>
       </Dialog>
     </Page>
   );

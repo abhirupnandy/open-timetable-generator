@@ -211,7 +211,21 @@ origin, and set a nonzero `SECURE_HSTS_SECONDS` only after HTTPS is confirmed.
 
 ### Data workbook
 
-Sheets: Schools, Courses, Faculty, Rooms, Subjects, Groups, Assignments, plus optional Unavailability, GroupBlockedSlots, SessionLocks and RoomAllocations (rooms lent to another school). Subjects with a `school_code` belong to that school. A blank `school_code` makes a subject shared. Faculty `allowed_days` takes comma-separated days (`MONDAY, WEDNESDAY` or `MON, WED`). Records refer to each other by code (school code, course code, group code, faculty employee ID, room code), never by database ID. The Instructions sheet documents every column, and enum and boolean columns have dropdowns. `samples/sample_data.xlsx` is a complete multi-school example: SOAI, SCSET, SOL and SOM, with 50 faculty (30 in SCSET), 100 rooms, 100 subjects and 100 active assignments. After importing, create one global administrator and one school-scoped coordinator per school with `create_account`; school-scoped accounts are restricted to their school while the global administrator can manage all schools and shared-room allocations.
+In **Import data → Student rosters**, download the roster template. Fill in
+`enrollment_number` and `name` on the `Students` sheet. Use Excel text cells for
+enrollment numbers with leading zeros. Select an existing group or batch, or enter the
+details for a new one. Enter the institutional email domain to generate addresses in the
+form `enrollment_number@domain`. Imports match an existing student by enrollment
+number, and add memberships to the selected group. Select **Replace this group's direct
+roster** to remove old memberships from that group when importing a complete roster.
+
+The full scheduling workbook can carry roster data on its optional `StudentMemberships`
+sheet. Use one row per `enrollment_number` and `group_code` pair with the student's
+`name` and `email`. All groups that share a student use the same enrollment number.
+Membership assigned to a batch also counts for its parent group. New runs keep sessions
+with shared students in separate slots.
+
+Sheets: Schools, Courses, Faculty, Rooms, Subjects, Groups, Assignments, plus optional StudentMemberships, Unavailability, GroupBlockedSlots, SessionLocks and RoomAllocations (rooms lent to another school). Subjects with a `school_code` belong to that school. A blank `school_code` makes a subject shared. Faculty `allowed_days` takes comma-separated days (`MONDAY, WEDNESDAY` or `MON, WED`). Records refer to each other by code (school code, course code, group code, faculty employee ID, room code), never by database ID. The Instructions sheet documents every column, and enum and boolean columns have dropdowns. `samples/sample_data.xlsx` is a complete multi-school example: SOAI, SCSET, SOL and SOM, with 50 faculty (30 in SCSET), 100 rooms, 100 subjects and 100 active assignments. After importing, create one global administrator and one school-scoped coordinator per school with `create_account`; school-scoped accounts are restricted to their school while the global administrator can manage all schools and shared-room allocations.
 
 The same operations are available from the command line:
 

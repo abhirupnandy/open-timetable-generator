@@ -81,3 +81,4 @@ class TimetableInput:
     faculty_preferred_day_off: dict[int, Day] | None = None
     previous_placements: dict[str, PreviousPlacement] | None = None
     course_school_ids: dict[int, int] | None = None
+    academic_group_student_ids: dict[int, tuple[int, ...]] | None = None
