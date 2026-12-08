@@ -1,0 +1,212 @@
+# Open Timetable Generator - constraint and solver configuration.
+# Edited from the web UI (Constraints page) or by hand. Unknown keys are rejected.
+# "none" means "not set" for optional values.
+
+[calendar]
+days = ["MONDAY", "TUESDAY", "WEDNESDAY", "THURSDAY", "FRIDAY"]
+lunch_after_period = 5
+blocked_slots = []
+
+[[calendar.periods]]
+number = 1
+start = "08:20"
+end = "09:20"
+
+[[calendar.periods]]
+number = 2
+start = "09:25"
+end = "10:25"
+
+[[calendar.periods]]
+number = 3
+start = "10:30"
+end = "11:30"
+
+[[calendar.periods]]
+number = 4
+start = "11:35"
+end = "12:35"
+
+[[calendar.periods]]
+number = 5
+start = "12:40"
+end = "13:40"
+
+[[calendar.periods]]
+number = 6
+start = "13:45"
+end = "14:45"
+
+[[calendar.periods]]
+number = 7
+start = "14:50"
+end = "15:50"
+
+[[calendar.periods]]
+number = 8
+start = "15:55"
+end = "16:55"
+
+[[calendar.periods]]
+number = 9
+start = "17:00"
+end = "18:00"
+
+[solver]
+max_time_seconds = 75.0
+workers = 8
+log_progress = false
+random_seed = 26
+
+[hard.faculty_daily_span]
+enabled = true
+max_minutes = 580
+
+[hard.faculty_weekly_cap]
+enabled = false
+
+[hard.faculty_weekly_cap.hours]
+PROFESSOR = 9
+ASSOCIATE_PROFESSOR = 11
+ASSISTANT_PROFESSOR = 13
+PHD_SCHOLAR = 8
+
+[hard.faculty_weekly_minimum]
+enabled = false
+
+[hard.faculty_weekly_minimum.hours]
+PROFESSOR = 6
+ASSOCIATE_PROFESSOR = "none"
+ASSISTANT_PROFESSOR = "none"
+PHD_SCHOLAR = "none"
+
+[hard.locked_sessions]
+enabled = true
+
+[hard.group_blocked_slots]
+enabled = true
+
+[hard.role_restrictions]
+enabled = false
+PROFESSOR = "none"
+ASSOCIATE_PROFESSOR = "none"
+ASSISTANT_PROFESSOR = "none"
+PHD_SCHOLAR = ["LAB", "TUTORIAL"]
+
+[constraints.no_session_across_lunch]
+mode = "off"
+weight = 60
+
+[constraints.faculty_max_consecutive]
+mode = "off"
+weight = 40
+max_periods = 3
+
+[constraints.student_max_consecutive]
+mode = "off"
+weight = 30
+max_periods = 4
+
+[constraints.max_subject_sessions_per_day]
+mode = "off"
+weight = 50
+max_sessions = 2
+
+[soft.student_gaps]
+enabled = false
+weight = 100
+
+[soft.student_min_free_periods]
+enabled = false
+weight = 90
+min_free = 2
+
+[soft.subject_spreading]
+enabled = false
+weight = 80
+
+[soft.faculty_workload_balance]
+enabled = false
+weight = 70
+
+[soft.faculty_max_lectures_per_day]
+enabled = false
+weight = 60
+max_lectures = 2
+
+[soft.faculty_time_preference]
+enabled = false
+weight = 50
+
+[soft.faculty_time_preference.ranges]
+MORNING = [1, 2, 3, 4]
+AFTERNOON = [5, 6, 7, 8]
+EVENING = [7, 8]
+
+[soft.avoid_periods]
+enabled = false
+weight = 40
+
+[[soft.avoid_periods.rules]]
+period = 8
+penalty = 2
+subject_types = "none"
+days = "none"
+
+[[soft.avoid_periods.rules]]
+period = 1
+penalty = 1
+subject_types = ["LAB"]
+days = "none"
+
+[soft.faculty_gaps]
+enabled = false
+weight = 75
+
+[soft.room_stability]
+enabled = false
+weight = 30
+
+[soft.subject_day_spacing]
+enabled = false
+weight = 35
+
+[soft.group_daily_load_balance]
+enabled = false
+weight = 30
+
+[soft.parallel_batch_labs]
+enabled = false
+weight = 25
+
+[soft.room_size_fit]
+enabled = false
+weight = 10
+waste_unit = 10
+
+[soft.faculty_compact_days]
+enabled = false
+weight = 15
+
+[soft.consistent_subject_time]
+enabled = false
+weight = 10
+
+[soft.faculty_daily_load]
+enabled = false
+weight = 30
+max_periods = 4
+
+[soft.online_at_day_edges]
+enabled = false
+weight = 20
+
+[soft.faculty_preferred_day_off]
+enabled = false
+weight = 40
+
+[soft.stability_vs_previous]
+enabled = false
+weight = 100
+previous_timetable = "output/timetable_master.csv"
+room_change_penalty = 1

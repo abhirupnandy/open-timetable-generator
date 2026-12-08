@@ -1,0 +1,50 @@
+BENNETT UNIVERSITY · SOAI · SEMESTER 2 · AY 2026–27
+
+Files
+- bennett_sem2_reproduce.xlsx imports the records and pins the validated timetable.
+- bennett_sem2_import.xlsx imports the same records without session locks for rescheduling.
+- bennett_sem2_config.toml supplies the nine-period calendar and the validation settings.
+- timetable/grid_by_group.xlsx is the readable timetable by group.
+- timetable/timetable_master.xlsx lists all scheduled meetings and their rooms.
+- comparison.csv maps each source cell to the resulting day, period and room.
+- manual_conflicts.csv lists collisions and room issues reported when validating the source grid.
+- source_review.csv records inferred faculty and missing room entries and lists load-only courses.
+- verification.json records the validation and match counts.
+
+Use a separate instance or test database first. A scheduling workbook import replaces
+scheduling data, and this workbook contains one school, SOAI. If your instance contains
+other schools, merge this school's rows into a full database workbook export before
+importing and review any shared codes. Use bennett_sem2_config.toml with the workbook.
+The first-year BTech grid includes nine periods, so the eight-period default is insufficient.
+Keep the Session locks hard rule enabled to reproduce the validated result.
+
+Modelling decisions
+- The main timetable Sheet1 supplies the actual weekly meetings, including the duration
+  of vertically merged cells. The BTech Sem 2 sheet was used to confirm batch labels.
+  The faculty load workbook supplies program labels, course codes, titles, and headcounts.
+  Load-only rows without a meeting in the grid were not assigned invented sessions.
+- Group sizes come from the faculty load workbook. First-year BTech is split 96 and 93,
+  with three batches in each group. BCA general sessions use the 120-student parent
+  group; its two elective sections use separate 60-student groups and matching batches.
+  Third-year BTech electives are modeled as distinct subgroups of its sole batch.
+  Source workbooks contain no student enrollment records.
+- Computer labs 211, 212, 213, 214 and 308 use the approved capacity of 35.
+  PCB204, BCA312, BTR222 and BTR223 retain the capacities printed in the grid.
+  CR1, TR1 and TR2 use provisional capacities of 53, 32 and 25 based on their source
+  use. Confirm those capacities before production use. GBR1, GDR, GDR1 and GDR2
+  were excluded from the room supply because their availability and capacity
+  were not listed in the main room grid.
+- The source refers to co-teaching for two AI Tools labs. Each has one recorded batch
+  instructor in the app. Confirm the Dean's attendance separately. Missing instructors
+  were inferred from the corresponding faculty load where possible. Faculty emails are
+  placeholders and the employee codes stand in for IDs absent from the source.
+- ADL is mapped provisionally to Program Elective-II (ABAI3063L), which has lecture
+  and practical load. Confirm that shorthand before production use. The MCA source
+  reuses 2026AINT663 for two subjects; the ECC part has a distinct workbook code.
+  Subject-code suffixes identify meeting type and, where needed, duration or room type.
+- Internship blocks and the BTR222 Block cells are carried over. The solve used the
+  supplied nine-period calendar, the core overlap/room/blocked-slot rules, and a
+  580-minute faculty daily span. The generic designation-based weekly cap was
+  disabled because applicable caps were not supplied. Soft optimization prioritized
+  keeping source times and rooms. The reproduction workbook contains the solver's
+  resulting placements, including any moves needed for feasibility.

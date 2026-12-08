@@ -1,0 +1,45 @@
+﻿Reason,Source cell 1,Source text 1,Source cell 2,Source text 2,Detail
+ROOM,E4,MAI TR1 (AN),F4,NLP TR1 (DS),
+FACULTY,H9,ECC B1 211,H9,ECC B2 212,
+FACULTY,B20,DM Tut B3 TR1 (Sakshi),C20,DM Tut B4 211 (Sakshi),
+ROOM,I40,Java BTR223 (FV2),C40,LA Tut B4 BTR223 (NC),
+ROOM,I40,Java BTR223 (FV2),F40,MLOps BTR223 (AN),
+ROOM,C40,LA Tut B4 BTR223 (NC),F40,MLOps BTR223 (AN),
+ROOM,G43,MF-II B1 213 (PP),D44,CN Lab B1 213 (FV2),
+ROOM_CAPACITY,B2,LA Tut B2 BTR223 (NC),,,assignment:2:session:1: room 4 capacity 30 < group size 32
+ROOM_CAPACITY,C4,LA BCA312 (NC),,,assignment:13:session:1: room 2 capacity 90 < group size 93
+ROOM_CAPACITY,C13,LA BCA312 (NC),,,assignment:13:session:2: room 2 capacity 90 < group size 93
+ROOM_CAPACITY,C22,LA BCA312 (NC),,,assignment:13:session:3: room 2 capacity 90 < group size 93
+ROOM_CAPACITY,D4,DAA B2 BTR223 (VK),,,assignment:15:session:1: room 4 capacity 30 < group size 34
+ROOM_CAPACITY,C5,EI BCA312 (AB),,,assignment:24:session:1: room 2 capacity 90 < group size 93
+ROOM_CAPACITY,C14,EI BCA312 (AB),,,assignment:24:session:2: room 2 capacity 90 < group size 93
+ROOM_CAPACITY,B7,LA BCA312  (NC),,,assignment:31:session:1: room 2 capacity 90 < group size 96
+ROOM_CAPACITY,B25,LA BCA312  (NC),,,assignment:31:session:3: room 2 capacity 90 < group size 96
+ROOM_CAPACITY,B9,MCA BCA312 (FS1),,,assignment:37:session:1: room 2 capacity 90 < group size 96
+ROOM_CAPACITY,C17,Physics BCA312 (FF2),,,assignment:38:session:2: room 2 capacity 90 < group size 93
+ROOM_CAPACITY,B11,DM Tut B2 BTR222 (Sakshi),,,assignment:42:session:1: room 5 capacity 30 < group size 32
+ROOM_CAPACITY,B11,LA Tut B3 BTR223 (Priya),,,assignment:43:session:1: room 4 capacity 30 < group size 32
+ROOM_CAPACITY,D13,SPCS B2 BTR222 (FFS1),,,assignment:51:session:1: room 5 capacity 30 < group size 34
+IN_PERSON_WITHOUT_ROOM,E14,FinTech GBR1 (BB),,,in-person session assignment:57:session:1 has no room
+IN_PERSON_WITHOUT_ROOM,E41,FinTech GDR1 (BB),,,in-person session assignment:57:session:2 has no room
+IN_PERSON_WITHOUT_ROOM,E14,HeathCare GDR2 (AY),,,in-person session assignment:58:session:1 has no room
+IN_PERSON_WITHOUT_ROOM,E41,HeathCare GDR2 (AY),,,in-person session assignment:58:session:2 has no room
+IN_PERSON_WITHOUT_ROOM,E14,Cobotics (FS3),,,in-person session assignment:59:session:1 has no room
+IN_PERSON_WITHOUT_ROOM,E41,Cobotics (FS3),,,in-person session assignment:59:session:2 has no room
+ROOM_CAPACITY,C16,Environment BCA312 (FS2),,,assignment:64:session:1: room 2 capacity 90 < group size 93
+ROOM_CAPACITY,C23,Environment BCA312 (FS2),,,assignment:64:session:2: room 2 capacity 90 < group size 93
+IN_PERSON_WITHOUT_ROOM,E16,HeathCare GDR (AY),,,in-person session assignment:68:session:1 has no room
+IN_PERSON_WITHOUT_ROOM,E16,Cobotics (FS3),,,in-person session assignment:69:session:1 has no room
+IN_PERSON_WITHOUT_ROOM,H18,Cobotics B2,,,in-person session assignment:78:session:1 has no room
+ROOM_CAPACITY,B20,LA Tut B1 BTR222 (Priya),,,assignment:80:session:1: room 5 capacity 30 < group size 32
+ROOM_CAPACITY,D22,DAA B1 BTR222 (VK),,,assignment:87:session:1: room 5 capacity 30 < group size 34
+ROOM_CAPACITY,B26,Physics BCA312 (FF1),,,assignment:102:session:1: room 2 capacity 90 < group size 96
+ROOM_CAPACITY,B34,Physics BCA312 (FF1),,,assignment:102:session:2: room 2 capacity 90 < group size 96
+ROOM_CAPACITY,C31,DM Tut B5 BTR223 (Sakshi),,,assignment:116:session:1: room 4 capacity 30 < group size 31
+ROOM_CAPACITY,C31,LA Tut B6 BTR222 (Kasim),,,assignment:117:session:1: room 5 capacity 30 < group size 31
+ROOM_UNAVAILABLE,C31,LA Tut B6 BTR222 (Kasim),,,assignment:117:session:1: room 5 unavailable
+ROOM_CAPACITY,D34,SPCS B1 BTR223 (FFS1),,,assignment:125:session:1: room 4 capacity 30 < group size 34
+ROOM_CAPACITY,B35,Environment BCA312 (FS2),,,assignment:131:session:1: room 2 capacity 90 < group size 96
+ROOM_CAPACITY,B43,Environment BCA312 (FS2),,,assignment:131:session:2: room 2 capacity 90 < group size 96
+ROOM_CAPACITY,C40,DM Tut B6 BTR222 (Sakshi),,,assignment:141:session:1: room 5 capacity 30 < group size 31
+ROOM_CAPACITY,C40,LA Tut B4 BTR223 (NC),,,assignment:142:session:1: room 4 capacity 30 < group size 31

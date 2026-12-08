@@ -1,0 +1,14 @@
+{
+  "source_sessions": 214,
+  "baseline_pairwise_conflicts": 7,
+  "baseline_rule_violations": 37,
+  "status": "OPTIMAL",
+  "matched": {
+    "same_time": 186,
+    "same_room": 178,
+    "same_time_and_room": 159
+  },
+  "locked_rerun": "OPTIMAL",
+  "locked_rerun_valid": true,
+  "locked_rerun_sessions": 214
+}
