@@ -116,3 +116,27 @@ def test_filtered_grid_retains_intermediate_group_without_sessions():
     scoped = filter_result_entries(result, lambda entry: True)
     assert related_codes("batch", scoped["group_parents"]) == {"year", "section", "batch"}
     assert scoped["calendar"]["group_blocked_slots"] == [{"group_code": "section"}]
+
+
+def test_joint_class_in_scoped_group_workbook():
+    joint = _entry("joint", "CSE", "JOINT", "SCSET", "E1", start=3)
+    joint["subject"] = "Joint class"
+    joint["attending_group_codes"] = ["CSE-Y1", "ECE-Y1"]
+    result = {
+        **RESULT,
+        "entries": [*RESULT["entries"], joint],
+        "group_parents": {**RESULT["group_parents"], "JOINT": None, "ECE-Y1": None},
+    }
+    scoped = filter_result_entries(result, lambda entry: entry["school"] == "SCSET")
+
+    assert "ECE-Y1" in scoped["group_parents"]
+    assert "MBA-Y1" not in scoped["group_parents"]
+    grid = load_workbook(io.BytesIO(render_export("grid_by_group.xlsx", scoped)))
+    for code in ("CSE-Y1", "CSE-Y1-B1", "ECE-Y1", "JOINT"):
+        assert any(
+            "Joint class" in str(value)
+            for row in grid[code].iter_rows(values_only=True)
+            for value in row
+        )
+    master = render_export("timetable_master.csv", scoped).decode()
+    assert sum(row["Session ID"] == "joint" for row in csv.DictReader(io.StringIO(master))) == 1

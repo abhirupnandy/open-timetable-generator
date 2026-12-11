@@ -150,7 +150,8 @@ def entities(
     if by == "group":
         names = {entry.academic_group_code: entry.academic_group_name for entry in entries}
         schools = {entry.academic_group_code: entry.school for entry in entries}
-        codes = sorted(set(names) | set(group_parents or {}))
+        attending = {code for entry in entries for code in entry.attending_group_codes}
+        codes = sorted(set(names) | set(group_parents or {}) | attending)
         return [
             Entity(code, code, _join(names.get(code, ""), schools.get(code, "")))
             for code in codes
@@ -187,7 +188,12 @@ def entries_for(
 ) -> list[TimetableViewEntry]:
     if by == "group":
         related = related_codes(key, group_parents or {})
-        selected = [entry for entry in entries if entry.academic_group_code in related]
+        selected = [
+            entry
+            for entry in entries
+            if entry.academic_group_code in related
+            or not related.isdisjoint(entry.attending_group_codes)
+        ]
     elif by == "faculty":
         selected = [entry for entry in entries if entry.faculty_key == key]
     elif by == "room":
@@ -346,6 +352,7 @@ def entries_from_payload(rows: Iterable[Mapping]) -> tuple[TimetableViewEntry, .
             faculty_code=row.get("faculty_code") or "",
             faculty_designation=row.get("faculty_designation") or "",
             school=row.get("school") or "",
+            attending_group_codes=tuple(row.get("attending_group_codes") or ()),
         )
         for row in rows
     )

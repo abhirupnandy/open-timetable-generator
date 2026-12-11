@@ -58,7 +58,9 @@ def _payload(result, timetable_input, config, metadata, schools_by_course) -> di
     )
     entries = tuple(
         replace(entry, school=schools_by_course.get(entry.course_code, ("", ""))[1])
-        for entry in view_entries_from_metadata(metadata, result.timetable)
+        for entry in view_entries_from_metadata(
+            metadata, result.timetable, joint_group_members=timetable_input.joint_group_members,
+        )
     )
     codes = {i: v[0] for i, v in metadata[1].items()}
     times = timetable_input.period_times or {}
@@ -114,6 +116,7 @@ def _payload(result, timetable_input, config, metadata, schools_by_course) -> di
                 "course_name": e.course_name,
                 "group_code": e.academic_group_code,
                 "group_name": e.academic_group_name,
+                "attending_group_codes": list(e.attending_group_codes),
                 "faculty": e.faculty_name,
                 "faculty_code": e.faculty_code,
                 "faculty_designation": e.faculty_designation,

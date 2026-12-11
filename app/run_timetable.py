@@ -254,7 +254,9 @@ def main(argv: list[str] | None = None) -> int:
     print("[5/5] Preparing timetable export data...", flush=True)
 
     with SessionLocal() as db:
-        view_entries = build_timetable_view_entries(db, result.timetable)
+        view_entries = build_timetable_view_entries(
+            db, result.timetable, joint_group_members=timetable_input.joint_group_members,
+        )
 
     output_dir = args.output_dir
     output_dir.mkdir(parents=True, exist_ok=True)

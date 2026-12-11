@@ -109,6 +109,7 @@ def filter_result_entries(result: Mapping, visible: Callable[[dict], bool]) -> d
     entries = [entry for entry in result.get("entries") or [] if visible(entry)]
     group_parents = result.get("group_parents") or {}
     groups = {entry["group_code"] for entry in entries}
+    groups.update(code for entry in entries for code in entry.get("attending_group_codes") or ())
     parents = {}
     for code in tuple(groups):
         while code in group_parents and code not in parents:

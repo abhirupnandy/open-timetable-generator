@@ -19,6 +19,20 @@ describe("entriesFor", () => {
     expect(ids).toEqual(["a:1:s:1", "a:2:s:1"]);
   });
 
+  it("shows the joint class once in each participant's group view", () => {
+    const joint = {
+      ...entries[0],
+      session_id: "joint",
+      group_code: "JOINT",
+      attending_group_codes: ["G1-B1", "G2"],
+    };
+    for (const code of ["JOINT", "G1", "G1-B1", "G2"]) {
+      expect(entriesFor([joint], "group", code, parents)).toEqual([joint]);
+    }
+    expect(entriesFor([joint], "group", "G1-B2", parents)).toEqual([]);
+    expect(entityOptions([joint], parents).group.map((option) => option.value)).toContain("G2");
+  });
+
   it("filters by faculty and room", () => {
     expect(entriesFor(entries, "faculty", "Dr A", parents)).toHaveLength(2);
     expect(entriesFor(entries, "room", "LAB-1", parents)).toHaveLength(1);

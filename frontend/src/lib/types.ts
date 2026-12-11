@@ -57,6 +57,7 @@ export interface TimetableEntry {
   course_code: string;
   group_code: string;
   group_name: string;
+  attending_group_codes?: string[];
   faculty: string;
   /** Employee ID; missing in runs made before designations were recorded. */
   faculty_code?: string;

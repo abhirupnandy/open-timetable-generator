@@ -49,7 +49,9 @@ export function entriesFor(
 ): TimetableEntry[] {
   if (view === "group") {
     const related = relatedGroups(entity, parents);
-    return entries.filter((entry) => related.has(entry.group_code));
+    return entries.filter((entry) =>
+      related.has(entry.group_code) || entry.attending_group_codes?.some((code) => related.has(code)),
+    );
   }
   if (view === "faculty") return entries.filter((entry) => facultyKey(entry) === entity);
   return entries.filter((entry) => entry.room === entity);
@@ -73,7 +75,10 @@ export function entityOptions(
   }
 
   return {
-    group: plain([...Object.keys(parents), ...entries.map((entry) => entry.group_code)]).map((option) => ({
+    group: plain([
+      ...Object.keys(parents),
+      ...entries.flatMap((entry) => [entry.group_code, ...(entry.attending_group_codes ?? [])]),
+    ]).map((option) => ({
       value: option.value,
       label: groupNames.get(option.value) ? `${option.value} · ${groupNames.get(option.value)}` : option.value,
     })),

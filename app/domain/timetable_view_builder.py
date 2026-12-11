@@ -10,15 +10,21 @@ from app.domain.timetable_views import TimetableViewEntry
 def build_timetable_view_entries(
     db: Session,
     timetable: Timetable,
+    *,
+    joint_group_members: dict[int, tuple[int, ...]] | None = None,
 ) -> tuple[TimetableViewEntry, ...]:
     """Build human-readable entries from the canonical timetable."""
 
-    return view_entries_from_metadata(load_render_metadata(db), timetable)
+    return view_entries_from_metadata(
+        load_render_metadata(db), timetable, joint_group_members=joint_group_members,
+    )
 
 
 def view_entries_from_metadata(
     metadata: tuple,
     timetable: Timetable,
+    *,
+    joint_group_members: dict[int, tuple[int, ...]] | None = None,
 ) -> tuple[TimetableViewEntry, ...]:
     """Build view entries from preloaded ``load_render_metadata`` output."""
 
@@ -31,6 +37,7 @@ def view_entries_from_metadata(
         *rest,
     ) = metadata
     faculty_details = rest[0] if rest else {}
+    joint_members = joint_group_members or {}
 
     room_by_session_id = {
         assignment.placement.session.id: assignment.room.id
@@ -62,6 +69,10 @@ def view_entries_from_metadata(
                 room_name=room_names[room_id] if room_id is not None else None,
                 faculty_code=faculty_details.get(session.faculty_id, ("", ""))[0],
                 faculty_designation=faculty_details.get(session.faculty_id, ("", ""))[1],
+                attending_group_codes=tuple(
+                    group_metadata[member_id][0]
+                    for member_id in joint_members.get(session.academic_group_id, ())
+                ),
             )
         )
 

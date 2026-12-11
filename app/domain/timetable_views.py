@@ -21,6 +21,7 @@ class TimetableViewEntry:
     faculty_code: str = ""
     faculty_designation: str = ""
     school: str = ""
+    attending_group_codes: tuple[str, ...] = ()
 
     @property
     def faculty_key(self) -> str:
