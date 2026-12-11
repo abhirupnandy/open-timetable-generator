@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from collections.abc import Iterable
 
-from app.core.timetable_config import CalendarConfig, load_timetable_config
+from app.core.timetable_config import CalendarConfig, JointGroupConfig, load_timetable_config
 from app.db.models import TeachingAssignment
 from app.db.models.subject import SubjectType
 from app.domain.populations import GroupHierarchy
@@ -17,6 +17,27 @@ from app.domain.timetable import (
     TimeSlot,
     TimetableInput,
 )
+
+
+def resolve_joint_groups(
+    definitions: list[JointGroupConfig],
+    groups_by_code: dict[str, tuple[int, int]],
+) -> dict[int, tuple[int, ...]]:
+    """Resolve active group codes and ensure the joint class stays in one school."""
+
+    result = {}
+    for definition in definitions:
+        codes = [definition.group, *definition.members]
+        missing = [code for code in codes if code not in groups_by_code]
+        if missing:
+            raise ValueError(
+                f"Joint group {definition.group}: unknown or inactive groups {missing}"
+            )
+        group_id, school_id = groups_by_code[definition.group]
+        if any(groups_by_code[code][1] != school_id for code in definition.members):
+            raise ValueError(f"Joint group {definition.group}: all groups must be in one school")
+        result[group_id] = tuple(groups_by_code[code][0] for code in definition.members)
+    return result
 
 
 def build_timetable_input(
@@ -38,6 +59,7 @@ def build_timetable_input(
     previous_placements: dict[str, PreviousPlacement] | None = None,
     course_school_ids: dict[int, int] | None = None,
     academic_group_student_ids: dict[int, tuple[int, ...]] | None = None,
+    joint_group_members: dict[int, tuple[int, ...]] | None = None,
 ) -> TimetableInput:
     """Build the solver-independent timetable input from database assignments.
 
@@ -102,9 +124,10 @@ def build_timetable_input(
         )
     )
 
-    if academic_group_student_ids:
+    if academic_group_student_ids or joint_group_members:
         hierarchy = GroupHierarchy(
-            academic_group_parent_ids, academic_group_student_ids,
+            academic_group_parent_ids,
+            (academic_group_student_ids or {}).keys(),
             student_ids=academic_group_student_ids,
         )
         capacities = dict(academic_group_capacities or {})
@@ -112,6 +135,30 @@ def build_timetable_input(
             count = len(hierarchy.students_of(group_id))
             if count:
                 capacities[group_id] = max(count, capacities.get(group_id, 0))
+
+        for group_id, members in (joint_group_members or {}).items():
+            if (
+                hierarchy.parent(group_id) is not None
+                or hierarchy.children(group_id)
+                or hierarchy.students_of(group_id)
+            ):
+                raise ValueError(f"Joint group {group_id} must be standalone with no enrollments")
+
+            leaves = [leaf for member in members for leaf in hierarchy.leaves_of(member)]
+            if len(set(leaves)) != len(leaves):
+                raise ValueError(f"Joint group {group_id} contains overlapping group branches")
+
+            missing = [member for member in members if member not in capacities]
+            if missing:
+                raise ValueError(f"Joint group {group_id}: no capacity or enrollment for {missing}")
+
+            rosters = [hierarchy.students_of(member) for member in members]
+            # Deduplicate known students and reserve seats for the rest of each group's capacity.
+            attendance = len(frozenset().union(*rosters)) + sum(
+                capacities[member] - len(roster)
+                for member, roster in zip(members, rosters, strict=True)
+            )
+            capacities[group_id] = max(capacities.get(group_id, 0), attendance)
         academic_group_capacities = capacities or academic_group_capacities
 
     return TimetableInput(
@@ -134,4 +181,5 @@ def build_timetable_input(
         previous_placements=previous_placements,
         course_school_ids=course_school_ids,
         academic_group_student_ids=academic_group_student_ids,
+        joint_group_members=joint_group_members,
     )

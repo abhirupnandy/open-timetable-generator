@@ -412,6 +412,7 @@ def validate_timetable(
     hierarchy = GroupHierarchy(
         academic_group_parent_ids,
         student_ids=timetable_input.academic_group_student_ids if timetable_input else None,
+        joint_group_members=timetable_input.joint_group_members if timetable_input else None,
     )
     conflicts = _pairwise_conflicts(timetable, hierarchy)
 

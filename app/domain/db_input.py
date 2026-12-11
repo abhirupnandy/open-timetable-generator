@@ -18,7 +18,7 @@ from app.db.models import (
     Unavailability,
 )
 from app.domain.availability import AvailabilityWindow
-from app.domain.input_builder import build_timetable_input
+from app.domain.input_builder import build_timetable_input, resolve_joint_groups
 from app.domain.resource_availability import ResourceAvailability
 from app.domain.room import SchedulingRoom
 from app.domain.timetable import Day, PreviousPlacement, TimetableInput
@@ -168,6 +168,11 @@ def build_timetable_input_from_db(
         },
         academic_group_parent_ids={group.id: group.parent_group_id for group in groups},
         academic_group_student_ids={key: tuple(ids) for key, ids in student_ids.items()} or None,
+        joint_group_members=resolve_joint_groups(
+            config.joint_groups,
+            {group.code: (group.id, group.course.school_id) for group in groups}
+            if config.joint_groups else {},
+        ),
         faculty_designations={member.id: member.designation.value for member in faculty},
         faculty_time_preferences={member.id: member.time_preference.value for member in faculty},
         faculty_availability=(

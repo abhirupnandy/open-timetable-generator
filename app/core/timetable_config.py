@@ -460,12 +460,33 @@ SOFT_CONSTRAINT_IDS: dict[str, str] = {
 # ---------------------------------------------------------------------------
 
 
+class JointGroupConfig(_Strict):
+    group: str = Field(min_length=1, description="Academic group code used on the assignment")
+    members: list[str] = Field(min_length=2, description="Attending academic group codes")
+
+    @model_validator(mode="after")
+    def _validate_members(self) -> JointGroupConfig:
+        if self.group in self.members or len(set(self.members)) != len(self.members):
+            raise ValueError("Joint groups require distinct members other than the joint group")
+        return self
+
+
 class TimetableConfig(_Strict):
     calendar: CalendarConfig = Field(default_factory=CalendarConfig)
     solver: SolverConfig = Field(default_factory=SolverConfig)
     hard: HardConfig = Field(default_factory=HardConfig)
     constraints: ConstraintsConfig = Field(default_factory=ConstraintsConfig)
     soft: SoftConstraintsConfig = Field(default_factory=SoftConstraintsConfig)
+    joint_groups: list[JointGroupConfig] = Field(default_factory=list)
+
+    @model_validator(mode="after")
+    def _validate_joint_groups(self) -> TimetableConfig:
+        joint_codes = {joint.group for joint in self.joint_groups}
+        if len(joint_codes) != len(self.joint_groups):
+            raise ValueError("Each joint group can only be configured once")
+        if any(joint_codes.intersection(joint.members) for joint in self.joint_groups):
+            raise ValueError("A joint group cannot include another joint group")
+        return self
 
     @model_validator(mode="after")
     def _validate_periods(self) -> TimetableConfig:

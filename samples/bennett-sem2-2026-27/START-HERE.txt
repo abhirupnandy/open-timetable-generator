@@ -11,6 +11,14 @@ Files
 - source_review.csv records inferred faculty and missing room entries and lists load-only courses.
 - verification.json records the validation and match counts.
 
+Updated PDF trial
+- Import pdf-hybrid-trial/pdf-timetable-template.xlsx into a test database.
+- Run the solver with pdf-hybrid-trial/pdf-timetable-config.toml. It provides the
+  nine-period calendar and the joint B.Tech and B.Sc. Environment group.
+- The workbook's PDF Trial Notes and Solver Comparison tabs record the test
+  assumptions and compare the generated timetable with the PDF. The trial uses
+  167 fixed placements and 44 flexible sessions.
+
 Use a separate instance or test database first. A scheduling workbook import replaces
 scheduling data, and this workbook contains one school, SOAI. If your instance contains
 other schools, merge this school's rows into a full database workbook export before

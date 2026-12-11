@@ -6,7 +6,7 @@ from collections import defaultdict
 
 from app.core.timetable_config import TimetableConfig, load_timetable_config
 from app.domain.db_input import unavailability_to_availability
-from app.domain.input_builder import build_timetable_input
+from app.domain.input_builder import build_timetable_input, resolve_joint_groups
 from app.domain.room import RoomType, SchedulingRoom
 from app.domain.timetable import Day, GroupBlockedSlot, SessionLock
 from records import models as record_models
@@ -116,6 +116,11 @@ def build_timetable_input_from_django(
         },
         academic_group_parent_ids={group.id: group.parent_group_id for group in groups},
         academic_group_student_ids={key: tuple(ids) for key, ids in student_ids.items()} or None,
+        joint_group_members=resolve_joint_groups(
+            config.joint_groups,
+            {group.code: (group.id, group.course.school_id) for group in groups}
+            if config.joint_groups else {},
+        ),
         faculty_designations={member.id: member.designation for member in faculty},
         faculty_time_preferences={member.id: member.time_preference for member in faculty},
         faculty_availability=(

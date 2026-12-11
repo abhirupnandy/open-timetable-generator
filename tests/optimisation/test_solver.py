@@ -1,7 +1,10 @@
 from dataclasses import replace
 
+from app.core.timetable_config import TimetableConfig
+from app.db.models import AssignmentMode, TeachingAssignment
 from app.domain.availability import AvailabilityWindow
 from app.domain.hard_constraints import HardConflictReason
+from app.domain.input_builder import build_timetable_input
 from app.domain.placement import SessionPlacement, placements_overlap
 from app.domain.problem import SchedulingProblem
 from app.domain.resource_availability import ResourceAvailability
@@ -9,7 +12,9 @@ from app.domain.room import RoomType, SchedulingRoom
 from app.domain.schedule import Timetable
 from app.domain.timetable import (
     Day,
+    GroupBlockedSlot,
     SchedulingSession,
+    SessionLock,
     TimetableInput,
 )
 from app.domain.validator import validate_timetable
@@ -79,6 +84,62 @@ def test_solver_places_every_session():
         "assignment:1:session:1",
         "assignment:2:session:1",
     }
+
+
+def test_joint_class_with_locked_and_flexible_sessions():
+    def assignment(assignment_id, group_id):
+        return TeachingAssignment(
+            id=assignment_id,
+            academic_group_id=group_id,
+            subject_id=assignment_id,
+            course_id=1,
+            faculty_id=assignment_id,
+            sessions_per_week=1,
+            duration_periods=1,
+            mode=AssignmentMode.IN_PERSON,
+            required_room_type="LECTURE_HALL",
+            is_active=True,
+        )
+
+    day = Day.WEDNESDAY
+    config = TimetableConfig()
+    timetable_input = build_timetable_input(
+        [assignment(1, 10), assignment(2, 5), assignment(3, 4)],
+        days=(day,),
+        periods_per_day=3,
+        calendar=config.calendar,
+        academic_group_parent_ids={2: None, 3: None, 4: 2, 5: 2, 10: None},
+        academic_group_capacities={2: 40, 3: 35, 4: 20, 5: 20},
+        academic_group_student_ids={4: (100,), 3: (100,)},
+        joint_group_members={10: (2, 3)},
+        group_blocked_slots=(GroupBlockedSlot(3, day, 3),),
+        session_locks=(SessionLock("assignment:2:session:1", day, 1, room_id=1),),
+        rooms=(make_room(1, 40), make_room(2, 74)),
+    )
+    assert timetable_input.academic_group_capacities[10] == 74
+
+    timetable = solve(SchedulingProblem(timetable_input), config).timetable
+    placed = {p.session.teaching_assignment_id: p for p in timetable.placements}
+    assert len(timetable.placements) == 3
+    assert placed[1].start_period == 2
+    assert placed[2].start_period == 1
+    assert next(
+        booking.room.id
+        for booking in timetable.room_assignments
+        if booking.placement == placed[1]
+    ) == 2
+    assert validate_timetable(timetable, timetable_input=timetable_input, config=config).is_valid
+
+    overlapping = replace(
+        timetable,
+        placements=tuple(
+            replace(p, start_period=1) if p == placed[1] else p for p in timetable.placements
+        ),
+    )
+    validation = validate_timetable(overlapping, timetable_input=timetable_input, config=config)
+    assert any(
+        HardConflictReason.ACADEMIC_GROUP in conflict.reasons for conflict in validation.conflicts
+    )
 
 
 def test_cohort_sharing_a_student_with_a_year_batch_cannot_overlap_the_year_group():

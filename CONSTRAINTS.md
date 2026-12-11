@@ -115,12 +115,33 @@ Soft (enabled + weight), legacy "S-number" labels noted where applicable:
 - Max sessions per week per subject (only per-day caps exist)
 - Faculty back-to-back sessions in distant rooms (no travel-time constraint)
 - Equipment/feature-based room matching beyond type + capacity (e.g. projector, lab gear)
-- Student-group-size-aware splitting/merging in the solver (capacity used only for room fit)
+- Automatic splitting and merging of student groups
 - Per-faculty max number of distinct subjects/courses
 - Max consecutive days of the same subject across the week
 - Preferred room per faculty/subject (room stability only tracks student groups)
 
+## 5. Joint classes and fixed placements
+
+Use a joint group for a class delivered once to multiple groups from the same school.
+Create a standalone academic group with a code and a descriptive name. Assign the shared
+class once to that group. Keep separate tutorials and labs assigned to their own groups
+or batches. Record student enrollments on the participating groups.
+
+Add the participating group codes to the timetable TOML.
+
+```toml
+[[joint_groups]]
+group = "ENV-BTECH-BSC"
+members = ["BTECH-G2", "BSC-Y1"]
+```
+
+The joint class reserves one room and one faculty member. The room must seat the
+combined attendance. The solver reserves time for every participating group and
+respects their blocked periods, including those of their batches.
+
+Use existing session locks to keep selected sessions on their manual day and period,
+with an optional room. Unlocked sessions can be placed by the solver in the same run.
+
 ---
-*Generated 2026-12-01 by reading the working tree directly (OR-Tools CP-SAT solver,
-`app/optimisation/` and `app/domain/`). Re-verify line numbers if the code has moved on
-since this date.*
+*Originally generated 2026-12-01 by reading the working tree directly
+(`app/optimisation/` and `app/domain/`). Re-verify line numbers if the code has moved on.*

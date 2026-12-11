@@ -287,7 +287,7 @@ def check_group_demand(
             blocked.update(
                 (block.day, block.period)
                 for block in timetable_input.group_blocked_slots
-                if block.academic_group_id in hierarchy.ancestors_or_self(leaf)
+                if leaf in hierarchy.leaves_of(block.academic_group_id)
             )
 
         available = total_slots - len(blocked)

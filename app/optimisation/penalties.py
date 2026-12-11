@@ -41,10 +41,7 @@ class TimetableFacts:
         timetable_input: TimetableInput,
         config: TimetableConfig,
     ) -> TimetableFacts:
-        hierarchy = GroupHierarchy(
-            timetable_input.academic_group_parent_ids,
-            (session.academic_group_id for session in timetable_input.sessions),
-        )
+        hierarchy = GroupHierarchy.from_input(timetable_input)
         rooms = {
             assignment.placement.session.id: assignment.room
             for assignment in timetable.room_assignments
