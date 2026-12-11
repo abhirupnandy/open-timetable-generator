@@ -16,7 +16,6 @@ def upgrade() -> None:
         "timetable_runs",
         ["status"],
         unique=True,
-        sqlite_where=RUNNING,
         postgresql_where=RUNNING,
     )
 

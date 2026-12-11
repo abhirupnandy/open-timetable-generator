@@ -182,3 +182,8 @@ def downgrade() -> None:
     op.drop_table("courses")
     op.drop_index("ix_schools_code", table_name="schools")
     op.drop_table("schools")
+    bind = op.get_bind()
+    for name in (
+        "assignment_mode", "group_type", "subject_type", "room_type", "faculty_designation"
+    ):
+        sa.Enum(name=name).drop(bind, checkfirst=True)

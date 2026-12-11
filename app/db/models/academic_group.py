@@ -24,7 +24,9 @@ class AcademicGroup(Base):
     id: Mapped[int] = mapped_column(primary_key=True)
     code: Mapped[str] = mapped_column(String(50), unique=True, nullable=False, index=True)
     name: Mapped[str] = mapped_column(String(150), nullable=False)
-    group_type: Mapped[GroupType] = mapped_column(SQLEnum(GroupType), nullable=False)
+    group_type: Mapped[GroupType] = mapped_column(
+        SQLEnum(GroupType, name="group_type"), nullable=False
+    )
     course_id: Mapped[int] = mapped_column(ForeignKey("courses.id"), nullable=False, index=True)
     parent_group_id: Mapped[int | None] = mapped_column(
         ForeignKey("academic_groups.id"), nullable=True, index=True

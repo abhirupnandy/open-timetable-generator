@@ -10,6 +10,16 @@
 
 ## Development startup
 
+Create a PostgreSQL role and two databases. Run these commands as a PostgreSQL administrator.
+
+```bash
+createuser --pwprompt timetable
+createdb --owner=timetable timetable
+createdb --owner=timetable timetable_test
+```
+
+Copy `.env.example` to `.env`. Set `DATABASE_URL` and `TEST_DATABASE_URL` to the corresponding database URLs for the `timetable` role. The test suite uses isolated schemas in `timetable_test`.
+
 ```bash
 uv sync --locked
 uv run --locked alembic upgrade head
@@ -34,9 +44,9 @@ Open `http://localhost:5090`. `npm run build` does not start a server. Use `npm 
 
 ## Fresh database and accounts
 
+Set `DATABASE_URL` to a new, empty PostgreSQL database owned by your application role.
+
 ```bash
-mkdir -p data/backups
-mv data/open_timetable.db data/backups/open_timetable.db.reset-$(date -u +%Y%m%dT%H%M%SZ)
 uv run --locked alembic upgrade head
 uv run --locked python manage.py verify_schema
 uv run --locked python manage.py create_account

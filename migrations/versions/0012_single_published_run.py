@@ -30,7 +30,6 @@ def upgrade() -> None:
         "timetable_runs",
         ["published"],
         unique=True,
-        sqlite_where=PUBLISHED,
         postgresql_where=PUBLISHED,
     )
 

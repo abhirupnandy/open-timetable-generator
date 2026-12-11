@@ -25,7 +25,7 @@ class Room(Base):
     id: Mapped[int] = mapped_column(primary_key=True)
     code: Mapped[str] = mapped_column(String(30), unique=True, nullable=False, index=True)
     name: Mapped[str] = mapped_column(String(150), nullable=False)
-    room_type: Mapped[RoomType] = mapped_column(SQLEnum(RoomType), nullable=False)
+    room_type: Mapped[RoomType] = mapped_column(SQLEnum(RoomType, name="room_type"), nullable=False)
     capacity: Mapped[int] = mapped_column(Integer, nullable=False)
     school_id: Mapped[int] = mapped_column(ForeignKey("schools.id"), nullable=False, index=True)
     is_shared: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)

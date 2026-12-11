@@ -42,10 +42,10 @@ Existing domain and solver packages
   ├── app/data_io
   └── app/export
         ↓
-SQLite/PostgreSQL + worker processes
+PostgreSQL + worker processes
 ```
 
-The target should use PostgreSQL in production, while retaining SQLite support for local development and tests.
+The target uses PostgreSQL for production, development, and tests.
 
 ## Phase 0: Baseline and compatibility inventory
 
@@ -261,7 +261,7 @@ To avoid affecting existing users or integrations:
 - [ ] Add graceful shutdown handling for web and worker processes.
 - [ ] Decide whether to introduce Celery/RQ only if run volume requires a queue. Do not add a queue solely as part of the framework migration.
 - [ ] Update deployment scripts, service definitions, health checks, static collection, migration commands, and backup procedures.
-- [ ] Test with SQLite locally and PostgreSQL in a staging environment.
+- [ ] Test with PostgreSQL locally and in a staging environment.
 
 ## Phase 14: Testing strategy
 

@@ -33,7 +33,9 @@ class TeachingAssignment(Base):
     faculty_id: Mapped[int] = mapped_column(ForeignKey("faculty.id"), nullable=False, index=True)
     sessions_per_week: Mapped[int] = mapped_column(Integer, nullable=False)
     duration_periods: Mapped[int] = mapped_column(Integer, nullable=False)
-    mode: Mapped[AssignmentMode] = mapped_column(SQLEnum(AssignmentMode), nullable=False)
+    mode: Mapped[AssignmentMode] = mapped_column(
+        SQLEnum(AssignmentMode, name="assignment_mode"), nullable=False
+    )
     required_room_type: Mapped[str | None] = mapped_column(String(50), nullable=True)
     # True exempts this assignment from the no_session_across_lunch rule.
     allow_across_lunch: Mapped[bool | None] = mapped_column(Boolean, nullable=True)

@@ -11,7 +11,6 @@ from app.data_io.importer import _convert, import_workbook
 from app.data_io.spec import SHEETS, SHEETS_BY_NAME
 from app.data_io.workbook import build_workbook, export_rows, workbook_bytes
 from app.db.models import Faculty
-from tests.conftest import _migrated_sqlite_factory
 
 DAYS = SHEETS_BY_NAME["Faculty"].column("allowed_days")
 
@@ -49,17 +48,15 @@ def test_template_has_every_sheet_dropdowns_and_example_rows():
     assert "MONDAY, TUESDAY, WEDNESDAY" in allowed
 
 
-def test_example_template_survives_import_and_export(tmp_path):
-    factory = _migrated_sqlite_factory(tmp_path / "a.db")
-    with factory() as db:
+def test_example_template_survives_import_and_export(migrated_session_factory):
+    with migrated_session_factory() as factory, factory() as db:
         assert import_workbook(db, workbook_bytes(build_workbook(examples=True))).ok
         scholar = db.scalars(select(Faculty).where(Faculty.employee_id == "HUM004")).one()
         assert scholar.allowed_days == ["MONDAY", "TUESDAY", "WEDNESDAY"]
         assert db.execute(text("SELECT COUNT(*) FROM room_allocations")).scalar() == 1
         exported = workbook_bytes(build_workbook(export_rows(db)))
 
-    copy = _migrated_sqlite_factory(tmp_path / "b.db")
-    with copy() as db:
+    with migrated_session_factory() as factory, factory() as db:
         result = import_workbook(db, exported)
         assert result.ok, result.issues
         assert result.counts["RoomAllocations"] == 1
@@ -68,11 +65,10 @@ def test_example_template_survives_import_and_export(tmp_path):
         assert scholar.allowed_days == ["MONDAY", "TUESDAY", "WEDNESDAY"]
 
 
-def test_room_cannot_be_allocated_to_its_own_school(tmp_path):
+def test_room_cannot_be_allocated_to_its_own_school(migrated_session_factory):
     rows = {name: list(value) for name, value in EXAMPLE_ROWS.items()}
     rows["RoomAllocations"] = [{"room_code": "T-LH01", "school_code": "SOET", "is_active": True}]
-    factory = _migrated_sqlite_factory(tmp_path / "c.db")
-    with factory() as db:
+    with migrated_session_factory() as factory, factory() as db:
         result = import_workbook(db, workbook_bytes(build_workbook(rows)))
     assert not result.ok
     assert any("already belongs" in str(issue) for issue in result.issues)

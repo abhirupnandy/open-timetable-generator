@@ -15,7 +15,7 @@ Open Timetable Generator: an institutional (multi-school university) timetable a
 
 ```bash
 uv sync --locked
-uv run --locked alembic upgrade head            # create/upgrade schema (data/open_timetable.db)
+uv run --locked alembic upgrade head            # create/upgrade the PostgreSQL schema
 uv run --locked python manage.py verify_schema  # Django mappings match the Alembic schema
 uv run --locked python manage.py runserver 127.0.0.1:8001
 uv run --locked python manage.py create_account [--school-id N]   # omit for a global admin
@@ -45,7 +45,7 @@ Other entry points: `uv run python -m app.run_timetable [--config my.toml --outp
 - **Django models are unmanaged mappings** (`managed = False`) in `records/models.py`, `accounts/models.py` and `timetable/models.py`. Never use `makemigrations`/`migrate`.
 - A schema change therefore touches **all three**: an Alembic migration, the SQLAlchemy model and the Django mapping. Run `verify_schema` and `tests/db/test_migrations.py` afterwards.
 - SQLAlchemy is still used at runtime by `app/data_io` (workbook import/export), `app/run_timetable.py`, `app/domain/db_input.py` and many tests. Django code uses `timetable/services.py`, which adapts Django ORM rows into the same `TimetableInput` contract.
-- `DATABASE_URL` may be `sqlite:///…` (dev default) or `postgresql://…`. `OUTPUT_DIR` defaults to `output/`.
+- PostgreSQL is required. Set `DATABASE_URL=postgresql://…` in `.env` or the process environment. Django, SQLAlchemy and Alembic use the same value. `OUTPUT_DIR` defaults to `output/`.
 
 ### Request → run lifecycle
 
@@ -87,9 +87,9 @@ Other entry points: `uv run python -m app.run_timetable [--config my.toml --outp
 
 ## Conventions and gotchas
 
-- Tests never touch `data/open_timetable.db`. They use temporary SQLite databases, and realistic-data tests import `samples/sample_data.xlsx` through the `seeded_session_factory` fixture in `tests/conftest.py`. That fixture builds the schema with `alembic upgrade head`, not `create_all`, because the importer uses raw SQL on tables only the migrations define. If you change the sample workbook, update the hard-coded counts in `tests/domain/test_db_input.py`.
+- Set `TEST_DATABASE_URL` to a separate PostgreSQL database with permission to create schemas. Tests create isolated schemas there with Alembic. The `seeded_session_factory` fixture in `tests/conftest.py` imports `samples/sample_data.xlsx`. If you change the sample workbook, update the hard-coded counts in `tests/domain/test_db_input.py`.
 - Coverage expectations: solver changes go in `tests/optimisation/` and `tests/domain/`, Django behaviour in `tests/django/`, and UI behaviour in `frontend/src/app.test.tsx`.
 - `tests/api/` only contains stale `__pycache__`. The old FastAPI tests are gone.
 - `README.md` is user-facing setup, `README_DEV.md` is the developer guide, `todo.md` is the backlog, `django-port.md` and `timetable-solver-change-spec.md` are design notes, and `docs/` holds per-constraint write-ups.
-- `.env`, `*.db`, `output/` and `data/backups/` are gitignored. Don't commit generated exports or databases.
+- `.env`, `*.dump`, `output/` and `data/backups/` are gitignored. Don't commit generated exports or databases.
 - Commit only when asked. The default branch is `master`.

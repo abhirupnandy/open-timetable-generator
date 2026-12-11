@@ -24,7 +24,9 @@ class Subject(Base):
     id: Mapped[int] = mapped_column(primary_key=True)
     code: Mapped[str] = mapped_column(String(30), unique=True, nullable=False, index=True)
     name: Mapped[str] = mapped_column(String(150), nullable=False)
-    subject_type: Mapped[SubjectType] = mapped_column(SQLEnum(SubjectType), nullable=False)
+    subject_type: Mapped[SubjectType] = mapped_column(
+        SQLEnum(SubjectType, name="subject_type"), nullable=False
+    )
     school_id: Mapped[int | None] = mapped_column(ForeignKey("schools.id"), index=True)
     is_active: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)

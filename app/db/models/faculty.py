@@ -4,8 +4,9 @@ from datetime import datetime
 from enum import StrEnum
 from typing import TYPE_CHECKING
 
-from sqlalchemy import JSON, Boolean, DateTime, ForeignKey, String
+from sqlalchemy import Boolean, DateTime, ForeignKey, String
 from sqlalchemy import Enum as SQLEnum
+from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.db.base import Base
@@ -54,7 +55,7 @@ class Faculty(Base):
     )
 
     designation: Mapped[FacultyDesignation] = mapped_column(
-        SQLEnum(FacultyDesignation),
+        SQLEnum(FacultyDesignation, name="faculty_designation"),
         nullable=False,
     )
 
@@ -71,7 +72,7 @@ class Faculty(Base):
 
     # ``None`` means available on every configured day.  A non-empty list
     # restricts scheduling to those weekdays.
-    allowed_days: Mapped[list[str] | None] = mapped_column(JSON, nullable=True)
+    allowed_days: Mapped[list[str] | None] = mapped_column(JSONB(none_as_null=True), nullable=True)
 
     school_id: Mapped[int] = mapped_column(
         ForeignKey("schools.id"),

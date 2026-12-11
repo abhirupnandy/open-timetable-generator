@@ -4,7 +4,10 @@ from __future__ import annotations
 
 import os
 from pathlib import Path
-from urllib.parse import parse_qs, unquote, urlparse
+
+from sqlalchemy.engine import make_url
+
+from app.core.config import settings as app_settings
 
 BASE_DIR = Path(__file__).resolve().parent.parent
 
@@ -47,30 +50,22 @@ TEMPLATES = [
     }
 ]
 
-database_url = os.getenv("DATABASE_URL", "sqlite:///./data/open_timetable.db")
-DATABASE_URL = database_url
-OUTPUT_DIR = os.getenv("OUTPUT_DIR", str(BASE_DIR / "output"))
-if database_url.startswith("sqlite:///"):
-    database_name = database_url.removeprefix("sqlite:///")
-    if database_name.startswith("./"):
-        database_name = str(BASE_DIR / database_name[2:])
-    DATABASES = {"default": {"ENGINE": "django.db.backends.sqlite3", "NAME": database_name}}
-elif database_url.startswith(("postgresql://", "postgres://")):
-    parsed = urlparse(database_url)
-    query = parse_qs(parsed.query)
-    DATABASES = {
-        "default": {
-            "ENGINE": "django.db.backends.postgresql",
-            "NAME": unquote(parsed.path.lstrip("/")),
-            "USER": unquote(parsed.username or ""),
-            "PASSWORD": unquote(parsed.password or ""),
-            "HOST": parsed.hostname or "",
-            "PORT": str(parsed.port or ""),
-            "OPTIONS": {key: values[-1] for key, values in query.items()},
-        }
+def postgresql_connection_settings(database_url: str) -> dict:
+    url = make_url(database_url)
+    return {
+        "ENGINE": "django.db.backends.postgresql",
+        "NAME": url.database,
+        "USER": url.username or "",
+        "PASSWORD": url.password or "",
+        "HOST": url.host or "",
+        "PORT": str(url.port or ""),
+        "OPTIONS": dict(url.query),
     }
-else:
-    raise RuntimeError("DATABASE_URL must use sqlite:/// or postgresql://")
+
+
+DATABASE_URL = app_settings.database_url
+DATABASES = {"default": postgresql_connection_settings(DATABASE_URL)}
+OUTPUT_DIR = os.getenv("OUTPUT_DIR", str(BASE_DIR / "output"))
 
 LANGUAGE_CODE = "en-us"
 TIME_ZONE = os.getenv("TZ", "Asia/Kolkata")
@@ -93,7 +88,7 @@ CSRF_TRUSTED_ORIGINS = [
     if origin.strip()
 ]
 
-# Production hardening is opt-in for local SQLite development.
+# Production hardening is opt-in for local development.
 SECURE_SSL_REDIRECT = os.getenv("SECURE_SSL_REDIRECT", "false").lower() == "true"
 SECURE_HSTS_SECONDS = int(os.getenv("SECURE_HSTS_SECONDS", "0"))
 SECURE_HSTS_INCLUDE_SUBDOMAINS = SECURE_HSTS_SECONDS > 0

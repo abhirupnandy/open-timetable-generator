@@ -17,9 +17,7 @@ data/.secret_key
 data/backups/
 
 # Databases
-*.db
-*.sqlite
-*.sqlite3
+*.dump
 
 # Test / tooling caches
 .pytest_cache/

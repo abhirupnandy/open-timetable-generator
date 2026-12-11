@@ -8,19 +8,15 @@ down_revision = "0012_single_published_run"
 
 
 def upgrade() -> None:
-    if op.get_context().dialect.name == "sqlite":
-        # Adding an inline foreign key avoids rebuilding the referenced subjects table.
-        op.execute("ALTER TABLE subjects ADD COLUMN school_id INTEGER REFERENCES schools(id)")
-    else:
-        op.add_column(
-            "subjects",
-            sa.Column(
-                "school_id",
-                sa.Integer(),
-                sa.ForeignKey("schools.id", name="fk_subjects_school_id"),
-                nullable=True,
-            ),
-        )
+    op.add_column(
+        "subjects",
+        sa.Column(
+            "school_id",
+            sa.Integer(),
+            sa.ForeignKey("schools.id", name="fk_subjects_school_id"),
+            nullable=True,
+        ),
+    )
     op.execute("""
         UPDATE subjects
         SET school_id = (
@@ -36,6 +32,5 @@ def upgrade() -> None:
 
 def downgrade() -> None:
     op.drop_index("ix_subjects_school_id", table_name="subjects")
-    if op.get_context().dialect.name != "sqlite":
-        op.drop_constraint("fk_subjects_school_id", "subjects", type_="foreignkey")
+    op.drop_constraint("fk_subjects_school_id", "subjects", type_="foreignkey")
     op.drop_column("subjects", "school_id")

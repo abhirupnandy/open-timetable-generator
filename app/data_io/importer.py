@@ -597,13 +597,10 @@ def _replace_all(db: Session, parsed: dict[str, list[tuple[int, Record]]]) -> di
     stamp = {"created_at": now, "updated_at": now}
     # Accounts are retained across imports. Preserve their school scope by
     # school code while replacing the scheduling catalogue.
-    account_query = (
+    account_scopes = dict(db.execute(text(
         "SELECT users.id, schools.code FROM users "
-        "JOIN schools ON schools.id = users.school_id"
-    )
-    if db.get_bind().dialect.name == "postgresql":
-        account_query += " FOR UPDATE OF users"
-    account_scopes = dict(db.execute(text(account_query)).all())
+        "JOIN schools ON schools.id = users.school_id FOR UPDATE OF users"
+    )).all())
     missing = set(account_scopes.values()) - {record["code"] for _, record in parsed["Schools"]}
     if missing:
         raise _MissingAccountSchools(

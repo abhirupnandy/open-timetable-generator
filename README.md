@@ -5,7 +5,7 @@ Institutional timetable-generation application: Django API and database integrat
 ## Features
 
 - Core domain entities: School, Course, Faculty, Room, Subject, AcademicGroup and TeachingAssignment, plus constraint inputs (unavailability, group blocked slots, session locks).
-- Django compatibility APIs under `/api/v1`, Django ORM mappings, Alembic migrations, SQLite for development.
+- Django compatibility APIs under `/api/v1`, Django ORM mappings, and Alembic migrations on PostgreSQL.
 - CP-SAT solver (`app/optimisation`) built on per-slot occupancy, so model size grows linearly with the number of candidates.
 - Every optional constraint is configured in `config/timetable.toml` (off / soft / hard, weights, parameters).
 - Pre-solve diagnostics that explain infeasibility (empty domains, over-cap faculty, overloaded groups/room types, conflicting locks).
@@ -19,7 +19,7 @@ Institutional timetable-generation application: Django API and database integrat
 - Django
 - SQLAlchemy 2.x
 - Alembic
-- SQLite
+- PostgreSQL
 - Pydantic v2
 - pydantic-settings
 - pytest
@@ -81,11 +81,7 @@ The project pins Python 3.14 in `.python-version` and requires `>=3.14,<3.15`.
 
 ## Database
 
-The default development database is:
-
-```text
-data/open_timetable.db
-```
+Create a PostgreSQL database owned by the application role. Copy `.env.example` to `.env` and set `DATABASE_URL` to the database connection URL. Django, SQLAlchemy, and Alembic all use this setting. An exported `DATABASE_URL` takes precedence over `.env`.
 
 Create/update the schema with Alembic:
 
@@ -117,16 +113,13 @@ The API runs on `:8001`; the Next.js web application runs on `:5090`.
 
 ## Development setup on another machine
 
-Requirements: Python 3.14, `uv`, Node.js 22+, and npm.
+Requirements: Python 3.14, `uv`, PostgreSQL, Node.js 22+, and npm.
 
 ```bash
 git clone <repository-url>
 cd open-timetable-generator
 cp .env.example .env
-# Load the local database settings for Alembic.
-set -a
-source .env
-set +a
+# Set DATABASE_URL to your PostgreSQL database.
 uv sync --locked
 uv run --locked alembic upgrade head
 cd frontend && npm ci && cd ..
@@ -158,7 +151,7 @@ Create the first global administrator from the setup screen. Additional accounts
 uv run pytest
 ```
 
-Tests never touch `data/open_timetable.db`. API tests use a temporary SQLite database, and tests that need realistic data import `samples/sample_data.xlsx` into a temporary database. The seeded integration test solves with a 20-second limit. Frontend tests: `cd frontend && npm test`.
+Set `TEST_DATABASE_URL` in `.env` or the process environment to a separate PostgreSQL database and give its test role permission to create schemas. Tests create and remove isolated schemas in that database. The seeded integration test imports `samples/sample_data.xlsx` and solves with a 20-second limit. Run frontend tests with `cd frontend && npm test`.
 
 ## Getting started (full workflow)
 
@@ -197,7 +190,7 @@ cd frontend && npm ci && npm run build && npm run preview
 
 Open `http://localhost:5090/`. Next.js proxies `/api` to Gunicorn at `http://127.0.0.1:8001`. If you change the backend address or port, set `BACKEND_URL` when building the frontend.
 
-For PostgreSQL, set `DATABASE_URL` before running the script, for example
+Set `DATABASE_URL` before running the script, for example
 `postgresql://user:password@127.0.0.1:5432/timetable`. Keep the database and
 `output/` directory backed up. Open the firewall only for the required port:
 
@@ -351,7 +344,7 @@ Environment variables supported by `pydantic-settings`:
 APP_NAME=Open Timetable Generator
 APP_VERSION=0.1.0
 DEBUG=true
-DATABASE_URL=sqlite:///./data/open_timetable.db
+DATABASE_URL=postgresql://timetable:your-password@127.0.0.1:5432/timetable
 ```
 
 Use `.env` for local overrides. Environment files are ignored by Git.

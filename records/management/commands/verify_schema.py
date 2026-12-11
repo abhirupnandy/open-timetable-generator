@@ -42,32 +42,23 @@ MODELS = (
 
 _RUN_PREDICATES = {
     "uq_timetable_runs_running": {"status='running'"},
-    "uq_timetable_runs_published": {"published", "published=true", "published=1"},
+    "uq_timetable_runs_published": {"published", "published=true"},
 }
 
 
 def _index_predicate(cursor, table, index):
-    if connection.vendor == "sqlite":
-        cursor.execute(
-            "SELECT sql FROM sqlite_master WHERE type = 'index' AND tbl_name = %s AND name = %s",
-            [table, index],
-        )
-        row = cursor.fetchone()
-        parts = re.split(r"\bwhere\b", row[0] or "", maxsplit=1, flags=re.IGNORECASE) if row else []
-        predicate = parts[1] if len(parts) == 2 else ""
-    else:
-        cursor.execute(
-            """
-            SELECT pg_get_expr(index_data.indpred, index_data.indrelid)
-            FROM pg_index index_data JOIN pg_class index_name
-              ON index_name.oid = index_data.indexrelid
-            WHERE index_data.indrelid = to_regclass(%s) AND index_name.relname = %s
-              AND index_data.indisvalid
-            """,
-            [table, index],
-        )
-        row = cursor.fetchone()
-        predicate = (row[0] or "") if row else ""
+    cursor.execute(
+        """
+        SELECT pg_get_expr(index_data.indpred, index_data.indrelid)
+        FROM pg_index index_data JOIN pg_class index_name
+          ON index_name.oid = index_data.indexrelid
+        WHERE index_data.indrelid = to_regclass(%s) AND index_name.relname = %s
+          AND index_data.indisvalid
+        """,
+        [table, index],
+    )
+    row = cursor.fetchone()
+    predicate = (row[0] or "") if row else ""
     predicate = re.sub(r"::(?:character varying|text|boolean)\b", "", predicate)
     return re.sub(r'[\s"()]', "", predicate).rstrip(";")
 
@@ -85,11 +76,18 @@ class Command(BaseCommand):
                     problems.append(f"missing table: {table}")
                     continue
                 description = connection.introspection.get_table_description(cursor, table)
-                actual = {column.name for column in description}
-                expected = {field.column for field in model._meta.concrete_fields}
-                missing = sorted(expected - actual)
+                actual = {column.name: column for column in description}
+                expected = {field.column: field for field in model._meta.concrete_fields}
+                missing = sorted(expected.keys() - actual.keys())
                 if missing:
                     problems.append(f"{table}: missing columns {', '.join(missing)}")
+                for name, field in expected.items():
+                    if name in actual and isinstance(field, models.JSONField):
+                        field_type = connection.introspection.data_types_reverse.get(
+                            actual[name].type_code
+                        )
+                        if field_type != "JSONField":
+                            problems.append(f"{table}.{name}: expected jsonb")
                 constraints = connection.introspection.get_constraints(cursor, table)
                 for constraint in model._meta.constraints:
                     if not isinstance(constraint, models.UniqueConstraint):

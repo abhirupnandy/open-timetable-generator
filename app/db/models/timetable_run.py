@@ -3,6 +3,7 @@ from __future__ import annotations
 from datetime import datetime
 
 from sqlalchemy import Boolean, DateTime, Float, Index, Integer, String, Text, text
+from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.db.base import Base
@@ -15,12 +16,10 @@ class TimetableRun(Base):
     __table_args__ = (
         Index(
             "uq_timetable_runs_running", "status", unique=True,
-            sqlite_where=text("status = 'running'"),
             postgresql_where=text("status = 'running'"),
         ),
         Index(
             "uq_timetable_runs_published", "published", unique=True,
-            sqlite_where=text("published"),
             postgresql_where=text("published"),
         ),
     )
@@ -40,8 +39,8 @@ class TimetableRun(Base):
     error_summary: Mapped[str | None] = mapped_column(Text, nullable=True)
     error_detail: Mapped[str | None] = mapped_column(Text, nullable=True)
     log: Mapped[str] = mapped_column(Text, nullable=False, default="")
-    result_json: Mapped[str | None] = mapped_column(Text, nullable=True)
-    files_json: Mapped[str] = mapped_column(Text, nullable=False, default="[]")
+    result_json: Mapped[dict | None] = mapped_column(JSONB(none_as_null=True), nullable=True)
+    files_json: Mapped[list[str]] = mapped_column(JSONB, nullable=False, default=list)
     pid: Mapped[int | None] = mapped_column(Integer, nullable=True)
     cancel_requested: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
     published: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False, index=True)
