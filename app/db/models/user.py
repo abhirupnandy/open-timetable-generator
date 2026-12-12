@@ -12,11 +12,12 @@ from app.db.base import Base
 
 class UserRole(StrEnum):
     """ADMIN: everything incl. user accounts. COORDINATOR: all timetable work.
-    FACULTY: read-only access to their own timetable."""
+    FACULTY and STUDENT: read-only access to their own published timetable."""
 
     ADMIN = "ADMIN"
     COORDINATOR = "COORDINATOR"
     FACULTY = "FACULTY"
+    STUDENT = "STUDENT"
 
 
 class User(Base):
@@ -31,8 +32,9 @@ class User(Base):
     password_hash: Mapped[str] = mapped_column(String(255), nullable=False)
     role: Mapped[UserRole] = mapped_column(SQLEnum(UserRole, name="userrole"), nullable=False)
     faculty_employee_id: Mapped[str | None] = mapped_column(String(50), nullable=True, index=True)
+    student_enrollment_number: Mapped[str | None] = mapped_column(String(50), nullable=True)
     school_id: Mapped[int | None] = mapped_column(
-        ForeignKey("schools.id"), nullable=True, index=True
+        ForeignKey("schools.id", ondelete="CASCADE"), nullable=True, index=True
     )
     is_active: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
     last_login_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)

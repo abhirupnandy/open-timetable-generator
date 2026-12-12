@@ -1,0 +1,10 @@
+{% extends 'portal/layout.html.twig' %}
+
+{% block content_title %}{{ id is null ? 'Add ' ~ singular : 'Edit ' ~ singular }}{% endblock %}
+
+{% block main %}
+    <section class="portal-panel portal-record-page">
+        {% include 'portal/record_form.html.twig' with {standalone: true} %}
+    </section>
+    <script src="{{ asset('record-editor.js') }}" defer></script>
+{% endblock %}

@@ -1,6 +1,7 @@
 # Open Timetable Generator - constraint and solver configuration.
 # Edited from the web UI (Constraints page) or by hand. Unknown keys are rejected.
 # "none" means "not set" for optional values.
+joint_groups = []
 
 [calendar]
 days = ["MONDAY", "TUESDAY", "WEDNESDAY", "THURSDAY", "FRIDAY"]

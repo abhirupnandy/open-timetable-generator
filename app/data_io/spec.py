@@ -128,7 +128,10 @@ SHEETS: tuple[Sheet, ...] = (
             Column("name", required=True, max_length=150),
             Column("room_type", "enum", required=True, choices=_enum(RoomType)),
             Column("capacity", "int", required=True, min_value=1),
-            Column("school_code", "ref", required=True, ref_sheet="Schools"),
+            Column(
+                "school_code", "ref", ref_sheet="Schools",
+                description="Blank for an unassigned room",
+            ),
             Column(
                 "is_shared",
                 "bool",

@@ -1,0 +1,30 @@
+{% extends 'portal/timetable_layout.html.twig' %}
+{% import 'portal/icons.html.twig' as icons %}
+
+{% block timetable_section %}{{ school_view ? 'school' : 'published' }}{% endblock %}
+
+{% block timetable_content %}
+    {% if run %}
+        <div class="portal-timetable-heading">
+            <div>
+                <h2>{{ is_granted('PORTAL_STAFF') ? 'Published timetable' : (school_view ? 'Published faculty schedules' : 'Weekly schedule') }}</h2>
+                <p>Run from <time datetime="{{ run.started_at }}">{{ run.started_at|date('d M Y, H:i') }}</time></p>
+            </div>
+            {% if is_granted('PORTAL_STAFF') %}
+                <a class="portal-button portal-button-secondary" href="{{ path('admin_run', {id: run.id, by: schedule.mode, entity: schedule.entity, layout: schedule.layout}|merge(schedule.school ? {school: schedule.school} : {})) }}">Open run</a>
+            {% endif %}
+        </div>
+        {% include 'portal/schedule.html.twig' %}
+    {% else %}
+        <div class="portal-empty portal-empty-timetable">
+            <span class="portal-empty-icon">{{ icons.icon('calendar') }}</span>
+            <h2>No published timetable</h2>
+            <p>The schedule will appear here once an administrator publishes a run.</p>
+            {% if is_granted('PORTAL_GLOBAL_ADMIN') %}
+                <a class="portal-button portal-button-primary" href="{{ path('admin_generate') }}">Generate a timetable</a>
+            {% elseif is_granted('PORTAL_STAFF') %}
+                <a class="portal-button portal-button-secondary" href="{{ path('admin_runs') }}">View run history</a>
+            {% endif %}
+        </div>
+    {% endif %}
+{% endblock %}

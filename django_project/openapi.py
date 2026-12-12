@@ -8,6 +8,7 @@ from pydantic.json_schema import models_json_schema
 
 from accounts.views import COOKIE_NAME
 from app.core.timetable_config import MAX_SOLVER_TIME_SECONDS, TimetableConfig
+from app.data_io.seed import SeedOptions
 from app.db.models import (
     AssignmentMode,
     GroupType,
@@ -18,7 +19,8 @@ from app.db.models import (
     Weekday,
 )
 from records.models import Faculty, RoomAllocation, School
-from records.views import READ_MODELS
+from records.views import BULK_DELETE_MODELS, READ_MODELS, BulkDeleteOptions
+from timetable.cleanup import CleanupOptions
 from timetable.data_views import XLSX
 from timetable.exports import EXPORT_FILES, GLOBAL_ONLY_FILES
 from timetable.views import SessionEditPayload
@@ -179,6 +181,11 @@ def add_records(paths, schemas):
         schemas.update({name: row, f"{name}Create": create, f"{name}Patch": patch})
         response = ref(name)
         write_access = GLOBAL if resource in {"schools", "rooms"} else STAFF
+        delete_access = write_access
+        delete_errors = (404, 409) if resource in READ_MODELS else (404,)
+        if resource == "rooms":
+            delete_access = "Global administrators and the owning school's administrators"
+            delete_errors = (403, 404, 409)
         id_name = {"schools": "school_id", "faculty": "faculty_id"}.get(resource, "row_id")
         school_filter = param("school_id", INTEGER, "Limit results to this school.")
         paths[f"/{resource}"] = {
@@ -218,11 +225,23 @@ def add_records(paths, schemas):
             "delete": operation(
                 "Records",
                 f"Delete {label}",
-                access=write_access,
+                access=delete_access,
                 status=204,
-                errors=(404, 409) if resource in READ_MODELS else (404,),
+                errors=delete_errors,
             ),
         }
+        if resource in BULK_DELETE_MODELS:
+            paths[f"/{resource}/bulk-delete"] = {
+                "post": operation(
+                    "Records",
+                    f"Delete selected {label_plural}",
+                    access=delete_access,
+                    status=204,
+                    errors=(403, 404, 409, 422),
+                    body=BulkDeleteOptions.model_json_schema(),
+                    description="Deletes the selection in one transaction.",
+                )
+            }
 
     roster = obj(
         {"student_codes": array({**STRING, "minLength": 1, "maxLength": 50})}, "student_codes"
@@ -269,6 +288,7 @@ def add_accounts(paths, schemas):
         **profile,
         **links,
         "school_name": nullable(STRING),
+        "can_view_school_timetables": BOOLEAN,
         "last_login_at": nullable(DATETIME),
     }
     faculty_fields = {
@@ -280,6 +300,10 @@ def add_accounts(paths, schemas):
     user_fields["faculty"] = nullable(obj(faculty_fields, *faculty_fields))
     schemas["User"] = obj(user_fields, *user_fields)
     user = ref("User")
+    directory_fields = {
+        key: user_fields[key]
+        for key in ("id", "username", "full_name", "role", "school_name", "is_active")
+    } | {"student_enrollment_number": nullable(STRING)}
     session = obj({"user": user, "token": {**STRING, "const": ""}}, "user", "token")
     account_input = {**credentials, **profile, **links, "password": {**PASSWORD, "minLength": 8}}
     cookie = f"Sets the HttpOnly {COOKIE_NAME} session cookie."
@@ -377,6 +401,34 @@ def add_accounts(paths, schemas):
                     errors=(404, 409),
                 ),
             },
+            "/users/directory": {
+                "get": operation(
+                    "Accounts",
+                    "List accounts in a single directory tab",
+                    array(obj(directory_fields, *directory_fields)),
+                    access=STAFF,
+                    description=(
+                        "School administrators see accounts in their school. "
+                        "Coordinators see only faculty and student accounts in their school."
+                    ),
+                    parameters=(
+                        param(
+                            "type",
+                            enum(["global-admins", "school-admins", "coordinators",
+                                  "faculty", "students"]),
+                            "Account type.",
+                            required=True,
+                        ),
+                        param(
+                            "school_id",
+                            {**INTEGER, "minimum": 1},
+                            "Filter coordinator, faculty, or student accounts by school.",
+                        ),
+                        param("status", enum(["active", "inactive"]), "Account status."),
+                    ),
+                    errors=(403, 422),
+                ),
+            },
             "/users/faculty-accounts": {
                 "post": operation(
                     "Accounts",
@@ -467,6 +519,19 @@ def add_workbooks(paths):
                     ),
                 )
             },
+            "/data/seed": {
+                "get": operation(
+                    tag, "Get sample data seeder options", {"type": "object"}, access=GLOBAL
+                ),
+                "post": operation(
+                    tag,
+                    "Add a generated sample dataset",
+                    import_result,
+                    access=GLOBAL,
+                    body=SeedOptions.model_json_schema(),
+                    description="Creates sample scheduling records under a unique dataset prefix.",
+                ),
+            },
             "/data/student-roster": {
                 "get": operation(
                     tag, "Download the student roster template", BINARY, access=GLOBAL, media=XLSX
@@ -509,7 +574,24 @@ def add_workbooks(paths):
                     "Clear scheduling data",
                     counts,
                     access=GLOBAL,
-                    description="Deletes institution-wide scheduling data and returns counts.",
+                    description="Clears scheduling data and keeps rooms and account scopes.",
+                )
+            },
+            "/data/cleanup": {
+                "post": operation(
+                    tag,
+                    "Clear all or selected scheduling records",
+                    obj(
+                        {"removed": counts, "rooms_retained": INTEGER},
+                        "removed", "rooms_retained",
+                    ),
+                    access=GLOBAL,
+                    errors=(409, 422),
+                    body=CleanupOptions.model_json_schema(),
+                    description=(
+                        "Rooms remain in inventory, and deleting a school deletes its scoped "
+                        "accounts. Clearing all unpublishes the current timetable."
+                    ),
                 )
             },
         }
@@ -597,6 +679,13 @@ def add_timetable(paths, schemas, config, session_edit):
         "result": nullable(result),
     }
     schemas["RunDetail"] = obj(detail, *detail)
+    school_detail = {"id": STRING, "started_at": DATETIME, "result": result}
+    schemas["SchoolFacultyRunDetail"] = obj(school_detail, *school_detail)
+    faculty_scope = param(
+        "scope",
+        enum(["school-faculty"]),
+        "An active faculty member can request published faculty schedules in their own school.",
+    )
     run = ref("Run")
     run_detail = ref("RunDetail")
     occupied = obj(
@@ -695,7 +784,11 @@ def add_timetable(paths, schemas, config, session_edit):
             },
             "/timetable/runs/{run_id}": {
                 "get": operation(
-                    tag, "Get a timetable run and its result", run_detail, errors=(404,)
+                    tag,
+                    "Get a timetable run and its result",
+                    {"anyOf": [run_detail, ref("SchoolFacultyRunDetail")]},
+                    errors=(403, 404),
+                    parameters=(faculty_scope,),
                 ),
                 "delete": operation(
                     tag,
@@ -723,8 +816,12 @@ def add_timetable(paths, schemas, config, session_edit):
                     BINARY,
                     media="application/pdf",
                     errors=(403, 409, 422),
-                    description="Faculty can print their own timetable.",
+                    description="Faculty can print personal or school faculty schedules.",
                     parameters=(
+                        faculty_scope,
+                        param(
+                            "school", STRING, "Filter by school name. Global administrators only."
+                        ),
                         param(
                             "by",
                             enum(["group", "faculty", "room"], default="group"),

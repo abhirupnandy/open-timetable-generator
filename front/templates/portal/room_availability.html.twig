@@ -1,0 +1,68 @@
+{% extends 'portal/timetable_layout.html.twig' %}
+{% import 'portal/sortable_table.html.twig' as table %}
+
+{% block timetable_section %}availability{% endblock %}
+
+{% block timetable_content %}
+    <div class="portal-timetable-heading"><h2>Room availability</h2></div>
+    {% if runs %}
+        <form method="get" class="portal-toolbar portal-room-filters">
+            <div>
+                <label class="portal-label" for="room-run">Timetable run</label>
+                <select class="portal-select" id="room-run" name="run">
+                    {% for item in runs %}<option value="{{ item.id }}"{{ item.id == run.id ? ' selected' }}>{{ item.started_at|date('d M Y, H:i') }} · {{ item.published ? 'Published' : 'Draft' }}</option>{% endfor %}
+                </select>
+            </div>
+            <div>
+                <label class="portal-label" for="room-day">Day</label>
+                <select class="portal-select" id="room-day" name="day">
+                    <option value="">All days</option>
+                    {% for item in days %}<option value="{{ item }}"{{ item == day ? ' selected' }}>{{ item|capitalize }}</option>{% endfor %}
+                </select>
+            </div>
+            <div>
+                <label class="portal-label" for="room-period">Period</label>
+                <select class="portal-select" id="room-period" name="period">
+                    <option value="0">All periods</option>
+                    {% for number, item in periods %}<option value="{{ number }}"{{ number == period ? ' selected' }}>P{{ number }}{% if item.start %} · {{ item.start }}{% endif %}</option>{% endfor %}
+                </select>
+            </div>
+            <div>
+                <label class="portal-label" for="room-search">Room</label>
+                <input class="portal-input" id="room-search" name="q" type="search" value="{{ q }}" placeholder="Code or name">
+            </div>
+            <button class="portal-button portal-button-secondary" type="submit">Apply filters</button>
+        </form>
+        <p class="portal-muted">Shows room bookings from the selected timetable run.</p>
+        <div class="portal-table-scroll">
+            <table class="portal-table portal-table-banded portal-room-table" data-sortable-table>
+                <thead><tr>{{ table.header('Room') }}{{ table.header('Scheduled bookings', null, 'number') }}</tr></thead>
+                <tbody>
+                {% for room in rooms %}
+                    <tr>
+                        <th scope="row" data-sort-value="{{ room.name }}">{{ room.name }}{% if room.name != room.code %} <small>{{ room.code }}</small>{% endif %}{% if room.is_shared %} <span class="portal-status">Shared</span>{% endif %}</th>
+                        <td data-sort-value="{{ room.occupied|length }}">
+                            {% if room.occupied %}
+                                <details>
+                                    <summary>{{ room.occupied|length }} {{ room.occupied|length == 1 ? 'booking' : 'bookings' }}</summary>
+                                    <ul class="tw:mt-2 tw:mb-0">
+                                        {% for slot in room.occupied %}
+                                            <li>{{ slot.day|capitalize }} · P{{ slot.start_period }}{% if slot.end_period != slot.start_period %}–P{{ slot.end_period }}{% endif %} · {{ slot.subject ?? 'Occupied' }}{% if slot.group %} · {{ slot.group }}{% endif %}</li>
+                                        {% endfor %}
+                                    </ul>
+                                </details>
+                            {% else %}
+                                No scheduled bookings
+                            {% endif %}
+                        </td>
+                    </tr>
+                {% else %}
+                    <tr data-table-empty><td class="portal-table-empty" colspan="2">No rooms match.</td></tr>
+                {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    {% else %}
+        <div class="portal-empty">Room bookings will appear after a timetable run succeeds.</div>
+    {% endif %}
+{% endblock %}

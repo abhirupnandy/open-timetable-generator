@@ -1,0 +1,110 @@
+{% extends 'portal/layout.html.twig' %}
+{% import 'portal/icons.html.twig' as icons %}
+{% import 'portal/sortable_table.html.twig' as table %}
+
+{% block content_title %}Accounts{% endblock %}
+{% block page_actions %}
+    {% if can_manage %}
+        <a class="portal-button portal-button-primary" href="{{ path('admin_account_new', {type: type.value}) }}">{{ icons.icon('plus', 'tw:size-4') }} Create account</a>
+    {% endif %}
+{% endblock %}
+
+{% block main %}
+    <nav class="portal-tabs" aria-label="Account types">
+        {% for tab in tabs %}
+            {% set tab_params = {type: tab.value, status: filters.status|default(null), q: search ?: null} %}
+            {% if tab.value in school_tabs and filters.school_id is defined %}
+                {% set tab_params = tab_params|merge({school_id: filters.school_id}) %}
+            {% endif %}
+            <a href="{{ path('admin_accounts', tab_params) }}"{% if type == tab %} aria-current="page"{% endif %}>{{ tab.label }}</a>
+        {% endfor %}
+    </nav>
+    <section aria-label="{{ type.label }}">
+        <form class="portal-account-directory-toolbar" method="get" action="{{ path('admin_accounts') }}" aria-label="Account filters">
+            <input type="hidden" name="type" value="{{ type.value }}">
+            {% if accounts %}
+                <div class="portal-account-filter portal-account-search" hidden data-table-search-wrap>
+                    <label class="portal-label" for="account-search">Search accounts</label>
+                    <div class="portal-account-search-control">
+                        {{ icons.icon('search', 'portal-account-search-icon tw:size-4') }}
+                        <input class="portal-input" id="account-search" name="q" type="search" placeholder="{{ type.value == 'students' ? 'Name, username, or enrollment' : 'Name or username' }}" value="{{ search }}" aria-controls="account-directory" data-table-search>
+                    </div>
+                </div>
+            {% elseif search %}
+                <input type="hidden" name="q" value="{{ search }}">
+            {% endif %}
+            {% if schools %}
+                <div class="portal-account-filter">
+                    <label class="portal-label" for="account-school">School</label>
+                    <select class="portal-select" id="account-school" name="school_id">
+                        <option value="">All schools</option>
+                        {% for school in schools|sort((a, b) => a.name <=> b.name) %}
+                            <option value="{{ school.id }}"{% if filters.school_id|default('') == school.id %} selected{% endif %}>{{ school.name }}</option>
+                        {% endfor %}
+                    </select>
+                </div>
+            {% endif %}
+            <div class="portal-account-filter">
+                <label class="portal-label" for="account-status">Status</label>
+                <select class="portal-select" id="account-status" name="status">
+                    <option value="">All statuses</option>
+                    <option value="active"{% if filters.status|default('') == 'active' %} selected{% endif %}>Active</option>
+                    <option value="inactive"{% if filters.status|default('') == 'inactive' %} selected{% endif %}>Inactive</option>
+                </select>
+            </div>
+            <div class="portal-account-filter-actions">
+                <button class="portal-button portal-button-secondary" type="submit">Apply filters</button>
+                {% if filters or search %}
+                    <a class="portal-button portal-button-secondary" href="{{ path('admin_accounts', {type: type.value}) }}">Clear filters</a>
+                {% endif %}
+            </div>
+        </form>
+        {% if accounts %}
+            {% set show_affiliation = type.value != 'global-admins' %}
+            <div class="portal-account-directory-summary">
+                <p class="portal-account-count" aria-live="polite" data-table-search-count="account-directory">{{ accounts|length }} {{ accounts|length == 1 ? 'account' : 'accounts' }}</p>
+            </div>
+            <div class="portal-table-scroll" tabindex="0" role="region" aria-label="Account list">
+                <table class="portal-table portal-table-banded portal-account-table" id="account-directory" data-sortable-table>
+                    <thead>
+                        <tr>
+                            {{ table.header('Username') }}
+                            {{ table.header('Full name') }}
+                            {% if show_affiliation %}{{ table.header(type.value == 'students' ? 'Enrollment number' : 'School') }}{% endif %}
+                            {{ table.header('Status') }}
+                            {% if can_manage %}<th scope="col"><span class="tw:sr-only">Actions</span></th>{% endif %}
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for account in accounts %}
+                            <tr>
+                                <th scope="row" data-sort-value="{{ account.username }}">
+                                    {% if can_manage %}
+                                        <a class="portal-account-username" href="{{ path('admin_account_edit', {id: account.id}) }}">{{ account.username }}</a>
+                                    {% else %}
+                                        {{ account.username }}
+                                    {% endif %}
+                                    {% if account.id == app.user.id %}<span class="portal-account-you">You</span>{% endif %}
+                                </th>
+                                <td data-sort-value="{{ account.full_name }}">{{ account.full_name|default('—') }}</td>
+                                {% if show_affiliation %}
+                                    {% set affiliation = type.value == 'students' ? account.student_enrollment_number : account.school_name %}
+                                    <td data-sort-value="{{ affiliation }}">{{ affiliation|default('—') }}</td>
+                                {% endif %}
+                                <td><span class="portal-account-state" data-state="{{ account.is_active ? 'active' : 'inactive' }}">{{ account.is_active ? 'Active' : 'Inactive' }}</span></td>
+                                {% if can_manage %}
+                                    <td class="tw:text-right" data-search-ignore>
+                                        <a class="portal-button portal-button-secondary portal-button-sm" href="{{ path('admin_account_edit', {id: account.id}) }}" aria-label="Edit {{ account.username }}">{{ icons.icon('edit', 'tw:size-3.5') }} Edit</a>
+                                    </td>
+                                {% endif %}
+                            </tr>
+                        {% endfor %}
+                        <tr hidden data-table-empty><td colspan="{{ 3 + (show_affiliation ? 1 : 0) + (can_manage ? 1 : 0) }}" class="portal-table-empty">No accounts match your search.</td></tr>
+                    </tbody>
+                </table>
+            </div>
+        {% else %}
+            <div class="portal-empty">{{ filters ? 'No accounts match these filters.' : 'No accounts in this category.' }}</div>
+        {% endif %}
+    </section>
+{% endblock %}

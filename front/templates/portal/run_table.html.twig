@@ -1,0 +1,19 @@
+{% import 'portal/sortable_table.html.twig' as table %}
+<div class="portal-table-scroll">
+    <table class="portal-table portal-table-banded portal-run-table" data-sortable-table>
+        <thead><tr>{{ table.header('Started', 'descending', 'number') }}{{ table.header('Status') }}{{ table.header('Stage') }}{{ table.header('Publication') }}<th scope="col">Run</th></tr></thead>
+        <tbody>
+        {% for run in runs %}
+            <tr>
+                <td data-sort-value="{{ run.started_at|date('U.u') }}"><time datetime="{{ run.started_at }}">{{ run.started_at|date('d M Y, H:i') }}</time></td>
+                <td><span class="portal-status" data-status="{{ run.status }}">{{ run.status|capitalize }}</span></td>
+                <td>{{ run.stage|default('—')|replace({'_': ' '})|capitalize }}</td>
+                <td>{{ run.published ? 'Published' : (run.status == 'succeeded' ? 'Draft' : '—') }}</td>
+                <td><a href="{{ path('admin_run', {id: run.id}) }}" aria-label="Open run from {{ run.started_at|date('d M Y, H:i') }}">Open run</a></td>
+            </tr>
+        {% else %}
+            <tr data-table-empty><td class="portal-table-empty" colspan="5">No matching timetable runs.</td></tr>
+        {% endfor %}
+        </tbody>
+    </table>
+</div>

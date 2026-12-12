@@ -5,7 +5,7 @@ from __future__ import annotations
 from collections import defaultdict
 from datetime import UTC, datetime
 
-from django.db import IntegrityError, transaction
+from django.db import IntegrityError, connection, transaction
 
 from accounts.models import User
 from app.data_io.importer import (
@@ -32,8 +32,15 @@ from records.models import (
 )
 
 
-def import_workbook_django(data: bytes) -> ImportResult:
-    """Validate and replace scheduling data using the Django ORM."""
+def lock_scheduling_data() -> None:
+    """Serialize workbook imports, seeding, and clearing within their transactions."""
+
+    with connection.cursor() as cursor:
+        cursor.execute("SELECT pg_advisory_xact_lock(%s)", [0x4F544744])
+
+
+def import_workbook_django(data: bytes, *, replace: bool = True) -> ImportResult:
+    """Validate and write scheduling data using the Django ORM."""
 
     parsed, issues = parse_workbook(data)
     if not issues:
@@ -46,41 +53,54 @@ def import_workbook_django(data: bytes) -> ImportResult:
 
     try:
         with transaction.atomic():
-            school_codes = dict(School.objects.values_list("id", "code"))
-            account_scopes = [
-                (user_id, school_codes[school_id])
-                for user_id, school_id in User.objects.select_for_update().exclude(school_id=None)
-                .values_list("id", "school_id")
-            ]
-            missing = {code for _, code in account_scopes} - {
-                row["code"] for row in records("Schools")
-            }
-            if missing:
-                return ImportResult(ok=False, issues=[ImportIssue(
-                    "Schools", None, "code",
-                    f"Schools with login accounts must be retained: {', '.join(sorted(missing))}",
-                )])
-            User.objects.filter(id__in=[user_id for user_id, _ in account_scopes]).update(
-                school_id=None
-            )
-            for model in (
-                SessionLock,
-                GroupBlockedSlot,
-                Unavailability,
-                TeachingAssignment,
-                StudentGroupMembership,
-                Student,
-                AcademicGroup,
-                Subject,
-                RoomAllocation,
-                Room,
-                Faculty,
-                Course,
-                School,
-            ):
-                if model is AcademicGroup:
-                    AcademicGroup.objects.update(parent_group=None)
-                model.objects.all().delete()
+            lock_scheduling_data()
+            account_scopes = []
+            incoming_codes = {row["code"] for row in records("Schools")}
+            if replace:
+                school_codes = dict(School.objects.values_list("id", "code"))
+                scoped_users = User.objects.select_for_update().exclude(school_id=None)
+                account_scopes = [
+                    (user_id, school_codes[school_id])
+                    for user_id, school_id in scoped_users.values_list("id", "school_id")
+                ]
+                missing = {code for _, code in account_scopes} - incoming_codes
+                if missing:
+                    return ImportResult(ok=False, issues=[ImportIssue(
+                        "Schools", None, "code",
+                        "Schools with login accounts must be retained: "
+                        + ", ".join(sorted(missing)),
+                    )])
+                User.objects.filter(id__in=[user_id for user_id, _ in account_scopes]).update(
+                    school_id=None
+                )
+                for model in (
+                    SessionLock,
+                    GroupBlockedSlot,
+                    Unavailability,
+                    TeachingAssignment,
+                    StudentGroupMembership,
+                    Student,
+                    AcademicGroup,
+                    Subject,
+                    RoomAllocation,
+                    Room,
+                    Faculty,
+                    Course,
+                    School,
+                ):
+                    if model is AcademicGroup:
+                        AcademicGroup.objects.update(parent_group=None)
+                    model.objects.all().delete()
+            else:
+                existing = list(
+                    School.objects.filter(code__in=incoming_codes).values_list("code", flat=True)
+                )
+                if existing:
+                    return ImportResult(ok=False, issues=[ImportIssue(
+                        "Schools", None, "code",
+                        f"School codes already exist: {', '.join(sorted(existing))}. "
+                        "Choose a different dataset prefix.",
+                    )])
 
             now = datetime.now(UTC)
             schools = {
@@ -113,7 +133,7 @@ def import_workbook_django(data: bytes) -> ImportResult:
             rooms = {
                 row["code"]: Room.objects.create(
                     code=row["code"], name=row["name"], room_type=row["room_type"],
-                    capacity=row["capacity"], school=schools[row["school_code"]],
+                    capacity=row["capacity"], school=schools.get(row["school_code"]),
                     is_shared=row["is_shared"], is_active=row["is_active"],
                     created_at=now, updated_at=now,
                 )

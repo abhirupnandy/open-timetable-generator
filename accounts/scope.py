@@ -5,6 +5,12 @@ from django.db.models import Q, QuerySet
 from records.models import Faculty, RoomAllocation
 
 
+def faculty_timetable_school(user, member: Faculty | None) -> int | None:
+    if user.role != "FACULTY" or member is None or not member.is_active:
+        return None
+    return member.school_id if user.school_id in (None, member.school_id) else None
+
+
 def user_school_ids(user) -> set[int] | None:
     """Return the user's school scope; ``None`` means unrestricted/global."""
     if user.role == "ADMIN" and user.school_id is None:

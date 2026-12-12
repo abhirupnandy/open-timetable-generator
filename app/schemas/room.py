@@ -10,7 +10,7 @@ class RoomCreate(BaseModel):
     name: str = Field(min_length=1, max_length=150)
     room_type: RoomType
     capacity: int = Field(gt=0)
-    school_id: int = Field(gt=0)
+    school_id: int | None = Field(default=None, gt=0)
     is_shared: bool = False
     is_active: bool = True
 
@@ -32,7 +32,7 @@ class RoomResponse(BaseModel):
     name: str
     room_type: RoomType
     capacity: int
-    school_id: int
+    school_id: int | None
     is_shared: bool
     is_active: bool
     created_at: datetime

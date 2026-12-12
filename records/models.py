@@ -86,7 +86,9 @@ class Room(models.Model):
     name = models.CharField(max_length=150)
     room_type = models.CharField(max_length=20)
     capacity = models.IntegerField()
-    school = models.ForeignKey(School, on_delete=models.DO_NOTHING, db_column="school_id")
+    school = models.ForeignKey(
+        School, on_delete=models.DO_NOTHING, db_column="school_id", null=True, blank=True
+    )
     is_shared = models.BooleanField()
     is_active = models.BooleanField()
     created_at = models.DateTimeField()

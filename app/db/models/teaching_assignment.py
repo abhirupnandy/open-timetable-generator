@@ -25,12 +25,18 @@ class AssignmentMode(StrEnum):
 class TeachingAssignment(Base):
     __tablename__ = "teaching_assignments"
     id: Mapped[int] = mapped_column(primary_key=True)
-    subject_id: Mapped[int] = mapped_column(ForeignKey("subjects.id"), nullable=False, index=True)
-    course_id: Mapped[int] = mapped_column(ForeignKey("courses.id"), nullable=False, index=True)
-    academic_group_id: Mapped[int] = mapped_column(
-        ForeignKey("academic_groups.id"), nullable=False, index=True
+    subject_id: Mapped[int] = mapped_column(
+        ForeignKey("subjects.id", ondelete="CASCADE"), nullable=False, index=True
     )
-    faculty_id: Mapped[int] = mapped_column(ForeignKey("faculty.id"), nullable=False, index=True)
+    course_id: Mapped[int] = mapped_column(
+        ForeignKey("courses.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    academic_group_id: Mapped[int] = mapped_column(
+        ForeignKey("academic_groups.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    faculty_id: Mapped[int] = mapped_column(
+        ForeignKey("faculty.id", ondelete="CASCADE"), nullable=False, index=True
+    )
     sessions_per_week: Mapped[int] = mapped_column(Integer, nullable=False)
     duration_periods: Mapped[int] = mapped_column(Integer, nullable=False)
     mode: Mapped[AssignmentMode] = mapped_column(

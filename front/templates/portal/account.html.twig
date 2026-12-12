@@ -1,0 +1,74 @@
+{% extends 'portal/layout.html.twig' %}
+{% import 'portal/icons.html.twig' as icons %}
+{% import 'portal/password_field.html.twig' as password %}
+
+{% block content_title %}{{ id ? 'Edit account' : 'Create account' }}{% endblock %}
+{% block page_actions %}<a class="portal-button portal-button-secondary" href="{{ path('admin_accounts', {type: back_type.value}) }}">Back to accounts</a>{% endblock %}
+
+{% block main %}
+    {% if error %}<div class="portal-alert portal-alert-danger" role="alert" data-toast-kind="error" data-toast-message="{{ error }}">{{ error }}</div>{% endif %}
+    <form method="post" class="portal-account-form">
+        <input type="hidden" name="_token" value="{{ csrf_token('account-' ~ id) }}">
+        <div class="portal-account-panels">
+            <section class="portal-panel portal-account-panel" aria-labelledby="account-identity">
+                <h2 id="account-identity">{{ icons.icon('users') }} Account details</h2>
+                <div class="portal-account-field">
+                    <label for="username">Username</label>
+                    <input class="portal-input" id="username" name="username" value="{{ account.username }}" maxlength="100" required autocomplete="off" spellcheck="false" autocapitalize="none">
+                </div>
+                <div class="portal-account-field">
+                    <label for="full-name">Full name <span class="portal-help">Optional</span></label>
+                    <input class="portal-input" id="full-name" name="full_name" value="{{ account.full_name }}" maxlength="150" autocomplete="off">
+                </div>
+                <div class="portal-account-field">
+                    <label for="password">{{ id ? 'New password' : 'Password' }}</label>
+                    {{ password.input('password', 'password', 'new-password', not id, 8, 'password-hint') }}
+                    <p class="portal-help" id="password-hint">{{ id ? 'Leave blank to keep the current password. New passwords need at least 8 characters.' : 'Use at least 8 characters.' }}</p>
+                </div>
+            </section>
+            <section class="portal-panel portal-account-panel" aria-labelledby="account-access">
+                <h2 id="account-access">{{ icons.icon('key') }} Access</h2>
+                <div class="portal-account-field">
+                    <label for="account-type">Account type</label>
+                    <select class="portal-select" id="account-type" name="type" required>
+                        {% for choice in types %}
+                            <option value="{{ choice.value }}"{{ type == choice ? ' selected' }}>{{ choice.label }}</option>
+                        {% endfor %}
+                    </select>
+                </div>
+                <div class="portal-account-field" data-account-types="school-admins coordinators">
+                    <label for="school">School</label>
+                    <select class="portal-select" id="school" name="school_id">
+                        <option value="">Select a school</option>
+                        {% for school in schools %}
+                            <option value="{{ school.id }}"{{ account.school_id == school.id ? ' selected' }}>{{ school.name }}</option>
+                        {% endfor %}
+                    </select>
+                </div>
+                <div class="portal-account-field" data-account-types="faculty">
+                    <label for="faculty">Faculty member</label>
+                    <select class="portal-select" id="faculty" name="faculty_employee_id">
+                        <option value="">Select a faculty member</option>
+                        {% for member in faculty %}
+                            <option value="{{ member.employee_id }}"{{ account.faculty_employee_id == member.employee_id ? ' selected' }}>{{ member.name }} ({{ member.employee_id }})</option>
+                        {% endfor %}
+                    </select>
+                </div>
+                <div class="portal-account-field" data-account-types="students">
+                    <label for="enrollment">Student enrollment number</label>
+                    <input class="portal-input" id="enrollment" name="student_enrollment_number" value="{{ account.student_enrollment_number }}" maxlength="50" aria-describedby="roster-hint">
+                    <p class="portal-help" id="roster-hint">Use an enrollment number from an imported roster.</p>
+                </div>
+                <label class="portal-account-access-toggle">
+                    <input class="portal-checkbox" type="checkbox" name="is_active" value="1"{{ account.is_active ? ' checked' }}>
+                    <span><strong>Active account</strong><small>Allows this user to sign in.</small></span>
+                </label>
+            </section>
+        </div>
+        <div class="portal-account-form-actions">
+            <a class="portal-button portal-button-secondary" href="{{ path('admin_accounts', {type: back_type.value}) }}">Cancel</a>
+            <button class="portal-button portal-button-primary" type="submit">{{ id ? 'Save changes' : 'Create account' }}</button>
+        </div>
+    </form>
+    <script src="{{ asset('account-form.js') }}" defer></script>
+{% endblock %}

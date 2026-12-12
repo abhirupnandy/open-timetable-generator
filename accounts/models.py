@@ -7,6 +7,7 @@ class User(models.Model):
     password_hash = models.CharField(max_length=255)
     role = models.CharField(max_length=11)
     faculty_employee_id = models.CharField(max_length=50, null=True, blank=True)
+    student_enrollment_number = models.CharField(max_length=50, null=True, blank=True)
     school_id = models.IntegerField(null=True, blank=True)
     is_active = models.BooleanField()
     last_login_at = models.DateTimeField(null=True, blank=True)

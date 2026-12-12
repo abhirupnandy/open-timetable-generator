@@ -1,0 +1,9 @@
+{% macro header(label, order = null, type = 'text') %}
+    <th scope="col" data-sortable-column="{{ type }}"{% if order %} aria-sort="{{ order }}"{% endif %}>{{ label }}</th>
+{% endmacro %}
+
+{% macro link(label, url, order = null) %}
+    <th scope="col"{% if order %} aria-sort="{{ order }}"{% endif %}>
+        <a class="portal-table-sort" href="{{ url }}">{{ label }} <span class="portal-table-sort-icon" aria-hidden="true"></span></a>
+    </th>
+{% endmacro %}

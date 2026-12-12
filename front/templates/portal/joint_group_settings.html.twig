@@ -1,0 +1,47 @@
+{% import _self as rows %}
+<div class="portal-timetable-heading">
+    <p>Choose the group used on the teaching assignment and at least two groups that attend together.</p>
+    {% if editable %}<button class="portal-button portal-button-secondary portal-button-sm" type="button" data-add-setting="joint" hidden>Add joint group</button>{% endif %}
+</div>
+<div class="portal-table-scroll portal-editor-scroll">
+    <table class="portal-table portal-editor-table portal-joint-editor">
+        <thead><tr><th scope="col">Assignment group</th><th scope="col">Attending groups</th>{% if editable %}<th class="portal-editor-action" scope="col">Action</th>{% endif %}</tr></thead>
+        <tbody data-setting-rows="joint">
+            {% for joint in settings %}
+                {{ rows.joint(loop.index0, joint, editable) }}
+            {% endfor %}
+            <tr data-empty-settings{% if settings %} hidden{% endif %}><td colspan="{{ editable ? 3 : 2 }}">No joint groups configured.</td></tr>
+        </tbody>
+    </table>
+</div>
+{% if editable %}
+    <datalist id="joint-group-codes">
+        {% for group in group_choices %}<option value="{{ group.code }}">{{ group.name }}</option>{% endfor %}
+    </datalist>
+    <template data-setting-template="joint">{{ rows.joint('__row__', {group: '', members: ['', '']}, true) }}</template>
+{% endif %}
+
+{% macro joint(index, joint, editable) %}
+    <tr data-setting-row="joint" data-joint-index="{{ index }}">
+        <td><input class="portal-input" name="joint_groups[{{ index }}][group]" value="{{ joint.group }}" aria-label="Assignment group code" list="joint-group-codes" required {{ not editable ? 'disabled' }}></td>
+        <td>
+            <div data-setting-rows="member" class="portal-joint-members">
+                {% for member in joint.members %}
+                    {{ _self.member(index, member, editable) }}
+                {% endfor %}
+            </div>
+            {% if editable %}
+                <button class="portal-button portal-button-secondary portal-button-sm tw:mt-2" type="button" data-add-setting="member" hidden>Add attending group</button>
+                <template data-setting-template="member">{{ _self.member('__joint__', '', true) }}</template>
+            {% endif %}
+        </td>
+        {% if editable %}<td><button class="portal-button portal-button-secondary portal-button-sm" type="button" data-remove-setting hidden>Remove joint group</button></td>{% endif %}
+    </tr>
+{% endmacro %}
+
+{% macro member(index, member, editable) %}
+    <div data-setting-row="member" class="portal-joint-member">
+        <input class="portal-input" name="joint_groups[{{ index }}][members][]" value="{{ member }}" aria-label="Attending group code" list="joint-group-codes" required {{ not editable ? 'disabled' }}>
+        {% if editable %}<button class="portal-button portal-button-secondary portal-button-sm" type="button" data-remove-setting hidden>Remove</button>{% endif %}
+    </div>
+{% endmacro %}

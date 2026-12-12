@@ -7,10 +7,12 @@ from django.db import transaction
 from django.db.models import Q
 from django.http import FileResponse, HttpResponse, JsonResponse
 from django.views.decorators.csrf import csrf_exempt
+from pydantic import ValidationError
 
 from accounts.models import User
 from accounts.scope import room_scope_queryset, scope_queryset, user_school_ids
 from app.data_io.importer import ImportIssue, ImportResult
+from app.data_io.seed import SeedOptions, seed_rows
 from app.data_io.workbook import build_workbook, student_roster_template, workbook_bytes
 from records.models import (
     AcademicGroup,
@@ -29,7 +31,8 @@ from records.models import (
 )
 from records.views import _staff
 
-from .django_workbook import export_rows_django, import_workbook_django
+from .cleanup import CleanupError, CleanupOptions, cleanup_scheduling_data
+from .django_workbook import export_rows_django, import_workbook_django, lock_scheduling_data
 from .student_rosters import StudentRosterForm, import_student_roster
 
 SAMPLE_PATH = Path(__file__).resolve().parents[1] / "samples" / "sample_data.xlsx"
@@ -133,6 +136,34 @@ def import_data(request):
     return JsonResponse(result.as_dict())
 
 
+@csrf_exempt
+def seed_data(request):
+    error = _global_staff(request)
+    if error:
+        return error
+    if request.method == "GET":
+        return JsonResponse(SeedOptions.model_json_schema())
+    if request.method != "POST":
+        return JsonResponse({"detail": "Method not allowed"}, status=405)
+    try:
+        options = SeedOptions.model_validate_json(request.body)
+    except ValidationError as exc:
+        fields = SeedOptions.model_fields
+        issues = [
+            ImportIssue(
+                "Sample data",
+                None,
+                fields[item["loc"][0]].title if item["loc"] and item["loc"][0] in fields else None,
+                item["msg"],
+            )
+            for item in exc.errors(include_input=False)
+        ]
+        return JsonResponse(ImportResult(ok=False, issues=issues).as_dict())
+
+    workbook = workbook_bytes(build_workbook(seed_rows(options)))
+    return JsonResponse(import_workbook_django(workbook, replace=False).as_dict())
+
+
 def export_data(request):
     error = _global_staff(request)
     if error:
@@ -168,6 +199,23 @@ def student_roster(request):
 
 
 @csrf_exempt
+def cleanup_data(request):
+    error = _global_staff(request)
+    if error:
+        return error
+    if request.method != "POST":
+        return JsonResponse({"detail": "Method not allowed"}, status=405)
+    try:
+        options = CleanupOptions.model_validate_json(request.body)
+    except ValidationError:
+        return JsonResponse({"detail": "Choose a cleanup scope and confirm deletion."}, status=422)
+    try:
+        return JsonResponse(cleanup_scheduling_data(options))
+    except CleanupError as exc:
+        return JsonResponse({"detail": str(exc)}, status=409)
+
+
+@csrf_exempt
 def clear_data(request):
     user, error = _staff(request)
     if error:
@@ -188,11 +236,11 @@ def clear_data(request):
         AcademicGroup,
         Subject,
         RoomAllocation,
-        Room,
         Faculty,
         Course,
     )
     with transaction.atomic():
+        lock_scheduling_data()
         AcademicGroup.objects.update(parent_group=None)
         counts = {model._meta.db_table: model.objects.all().delete()[0] for model in models}
         scopes = User.objects.filter(school_id__isnull=False).values("school_id")

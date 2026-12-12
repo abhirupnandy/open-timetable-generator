@@ -1,0 +1,30 @@
+{% extends 'portal/layout.html.twig' %}
+
+{% block content_title %}{{ is_granted('PORTAL_STAFF') ? 'Timetable' : (school_view|default(false) ? 'School timetables' : 'My timetable') }}{% endblock %}
+
+{% block main %}
+    {% if is_granted('PORTAL_STAFF') %}
+        {% set timetable_tabs = {
+            published: {label: 'Published', route: 'admin_timetable'},
+            availability: {label: 'Room availability', route: 'admin_room_availability'},
+            generate: {label: 'Generate', route: 'admin_generate', permission: 'PORTAL_GLOBAL_ADMIN'},
+            history: {label: 'Run history', route: 'admin_runs'},
+            constraints: {label: 'Constraints', route: 'admin_constraints'}
+        } %}
+    {% elseif is_granted('PORTAL_SCHOOL_TIMETABLE') %}
+        {% set timetable_tabs = {
+            published: {label: 'My timetable', route: 'admin_timetable'},
+            school: {label: 'School timetables', route: 'admin_school_timetable'}
+        } %}
+    {% endif %}
+    {% if timetable_tabs is defined %}
+        <nav class="portal-tabs" aria-label="Timetable sections">
+            {% for key, tab in timetable_tabs %}
+                {% if tab.permission is not defined or is_granted(tab.permission) %}
+                    <a href="{{ path(tab.route) }}"{% if block('timetable_section')|trim == key %} aria-current="page"{% endif %}>{{ tab.label }}</a>
+                {% endif %}
+            {% endfor %}
+        </nav>
+    {% endif %}
+    {% block timetable_content %}{% endblock %}
+{% endblock %}

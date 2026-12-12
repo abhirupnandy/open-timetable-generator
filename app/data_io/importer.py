@@ -683,7 +683,7 @@ def _replace_all(db: Session, parsed: dict[str, list[tuple[int, Record]]]) -> di
             name=record["name"],
             room_type=RoomType(record["room_type"]),
             capacity=record["capacity"],
-            school_id=schools[record["school_code"]].id,
+            school_id=schools[record["school_code"]].id if record["school_code"] else None,
             is_shared=bool(record["is_shared"]),
             is_active=record["is_active"],
             **stamp,

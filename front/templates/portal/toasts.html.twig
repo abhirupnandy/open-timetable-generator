@@ -1,0 +1,26 @@
+{% import _self as toast %}
+{% set kinds = {success: 'Success', warning: 'Warning', error: 'Error', info: 'Notice'} %}
+<div class="portal-toasts" data-portal-toasts>
+    <div data-toast-list class="portal-toast-list">
+        {% for level, messages in app.flashes %}
+            {% set kind = level == 'danger' ? 'error' : (level in kinds|keys ? level : 'info') %}
+            {% for message in messages %}
+                {{ toast.item(kind, kinds[kind], message) }}
+            {% endfor %}
+        {% endfor %}
+    </div>
+    <div data-toast-status class="tw:sr-only" role="status" aria-atomic="true"></div>
+    <div data-toast-alert class="tw:sr-only" role="alert" aria-atomic="true"></div>
+    <template data-toast-template>{{ toast.item('info', 'Notice', '') }}</template>
+</div>
+<script src="{{ asset('toasts.js') }}" defer></script>
+
+{% macro item(kind, title, message) %}
+    <div class="portal-toast" data-toast="{{ kind }}">
+        <div class="tw:min-w-0">
+            <strong class="tw:mb-0.5 tw:block" data-toast-title>{{ title }}</strong>
+            <div data-toast-text>{{ message }}</div>
+        </div>
+        <button class="portal-toast-close" type="button" aria-label="Dismiss notification" data-toast-close hidden>×</button>
+    </div>
+{% endmacro %}

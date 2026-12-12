@@ -1,0 +1,25 @@
+<div class="portal-confirmation {{ wrapper_class|default('') }}" data-portal-confirmation>
+    <button class="portal-button portal-button-{{ trigger_variant|default('secondary') }}" type="button" data-confirm-open aria-haspopup="dialog" aria-controls="{{ dialog_id }}"{% if trigger_aria_label is defined %} aria-label="{{ trigger_aria_label }}"{% endif %} hidden {{ disabled|default(false) ? 'disabled' }}>
+        {{ trigger_label|default(title) }}
+    </button>
+    <details data-confirm-fallback>
+        <summary class="portal-button portal-button-{{ trigger_variant|default('secondary') }}"{% if trigger_aria_label is defined %} aria-label="{{ trigger_aria_label }}"{% endif %}>{{ trigger_label|default(title) }}</summary>
+        <form class="portal-dialog-form" method="post" action="{{ action }}"{% if form_id is defined %} id="{{ form_id }}"{% endif %}{% if multipart|default(false) %} enctype="multipart/form-data"{% endif %} data-confirm-form{% if preserve_selection|default(false) %} data-confirm-preserve-selection{% endif %}>
+            <p class="portal-dialog-description" id="{{ dialog_id }}-description">{{ description }}</p>
+            {% block fields %}{% endblock %}
+            <label class="portal-check">
+                <input class="portal-checkbox" type="checkbox" name="confirm" value="1" required>
+                {{ confirmation }}
+            </label>
+            <div class="portal-dialog-actions">
+                <button class="portal-button portal-button-secondary" type="button" data-confirm-cancel hidden>Cancel</button>
+                <button class="portal-button portal-button-{{ variant|default('danger') }}" type="submit" {{ disabled|default(false) ? 'disabled' }}>
+                    {{ submit_label|default(title) }}
+                </button>
+            </div>
+        </form>
+    </details>
+    <dialog class="portal-dialog" id="{{ dialog_id }}" aria-labelledby="{{ dialog_id }}-title" aria-describedby="{{ dialog_id }}-description" data-confirm-dialog>
+        <h2 id="{{ dialog_id }}-title">{{ title }}</h2>
+    </dialog>
+</div>

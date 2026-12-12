@@ -1,0 +1,36 @@
+{% extends 'portal/document.html.twig' %}
+{% import 'portal/icons.html.twig' as icons %}
+
+{% block title %}Sign in · Open Timetable{% endblock %}
+{% block body_class %}portal-login{% endblock %}
+
+{% block body %}
+    <main class="portal-login-shell">
+        <div class="portal-login-aside">
+            <div class="portal-brand">
+                <span class="portal-brand-mark">{{ icons.icon('calendar') }}</span>
+                <span>Open Timetable</span>
+            </div>
+            <p>Plan teaching schedules and find your published timetable in one place.</p>
+            <div class="portal-login-grid" aria-hidden="true"></div>
+        </div>
+        <div class="portal-login-card">
+            <h1>Sign in</h1>
+            {% if error %}
+                {% set message = error.messageKey|trans(error.messageData, 'security') %}
+                <div class="portal-alert portal-alert-danger" role="alert" data-toast-kind="error" data-toast-message="{{ message }}">{{ message }}</div>
+            {% endif %}
+            <form action="{{ path('app_login') }}" method="post" class="portal-login-form">
+                <input type="hidden" name="_csrf_token" value="{{ csrf_token('login') }}">
+                <label class="portal-label" for="username">Username</label>
+                <input class="portal-input" id="username" name="_username" value="{{ last_username }}" autocomplete="username" required autofocus>
+                <label class="portal-label" for="password">Password</label>
+                <div class="portal-password-field">
+                    <input class="portal-input" type="password" id="password" name="_password" autocomplete="current-password" required>
+                    <button type="button" class="portal-password-toggle" data-password-toggle aria-controls="password" aria-label="Show password" aria-pressed="false" hidden>Show</button>
+                </div>
+                <button class="portal-button portal-button-primary" type="submit">Sign in</button>
+            </form>
+        </div>
+    </main>
+{% endblock %}

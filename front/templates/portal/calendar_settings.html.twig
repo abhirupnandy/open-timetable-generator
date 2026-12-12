@@ -1,0 +1,85 @@
+{% import _self as rows %}
+<div class="tw:mb-3">
+    <label class="portal-label" for="calendar-lunch">Lunch after period</label>
+    <input class="portal-input tw:max-w-22" type="number" min="1" id="calendar-lunch" name="calendar[lunch_after_period]" value="{{ settings.lunch_after_period }}" placeholder="None" {{ not editable ? 'disabled' }}>
+</div>
+<div class="portal-grid-scroll portal-calendar-scroll" role="region" aria-label="Teaching week" tabindex="0">
+    <table class="portal-grid portal-calendar-editor">
+        <thead>
+            <tr>
+                <th scope="col">Period</th>
+                <th scope="col">Start</th>
+                <th scope="col">End</th>
+                {% for day in calendar_days %}
+                    <th scope="col" data-calendar-col="{{ day }}">
+                        <label class="portal-check tw:mb-0">
+                            <input class="portal-checkbox" data-calendar-day type="checkbox" name="calendar[days][]" value="{{ day }}" {{ day in settings.days ? 'checked' }} {{ not editable ? 'disabled' }}>
+                            {{ day|capitalize }}
+                        </label>
+                    </th>
+                {% endfor %}
+                {% if editable %}<th class="portal-editor-action" scope="col">Action</th>{% endif %}
+            </tr>
+        </thead>
+        <tbody data-setting-rows="period">
+            {% for period in settings.periods %}
+                {{ rows.period(loop.index0, period, settings.blocked_slots, calendar_days, editable) }}
+            {% endfor %}
+        </tbody>
+    </table>
+</div>
+{% if editable %}
+    <button class="portal-button portal-button-secondary portal-button-sm tw:mt-2" type="button" data-add-setting="period" hidden>Add period</button>
+    <template data-setting-template="period">{{ rows.period('__row__', {number: '', start: '', end: ''}, [], calendar_days, true) }}</template>
+{% endif %}
+
+<div class="portal-timetable-heading tw:mt-5">
+    <h3>Blocked slots</h3>
+    {% if editable %}<button class="portal-button portal-button-secondary portal-button-sm" type="button" data-add-setting="block" hidden>Add blocked slot</button>{% endif %}
+</div>
+<div class="portal-table-scroll portal-editor-scroll">
+    <table class="portal-table portal-editor-table">
+        <thead><tr><th scope="col">Day</th><th scope="col">Period</th><th scope="col">Label</th>{% if editable %}<th class="portal-editor-action" scope="col">Action</th>{% endif %}</tr></thead>
+        <tbody data-setting-rows="block">
+            {% for block in settings.blocked_slots %}
+                {{ rows.block(loop.index0, block, calendar_days, editable) }}
+            {% endfor %}
+            <tr data-empty-settings{% if settings.blocked_slots %} hidden{% endif %}><td colspan="{{ editable ? 4 : 3 }}">No blocked slots.</td></tr>
+        </tbody>
+    </table>
+</div>
+{% if editable %}
+    <template data-setting-template="block">{{ rows.block('__row__', {day: '', period: '', label: ''}, calendar_days, true) }}</template>
+{% endif %}
+
+{% macro period(index, period, blocks, days, editable) %}
+    <tr data-setting-row="period">
+        <th scope="row" data-period-number>{{ period.number ? 'P' ~ period.number : '' }}</th>
+        <td><input data-period-start class="portal-input" type="time" name="calendar[periods][{{ index }}][start]" value="{{ period.start }}" aria-label="Period {{ period.number }} start" required {{ not editable ? 'disabled' }}></td>
+        <td><input data-period-end class="portal-input" type="time" name="calendar[periods][{{ index }}][end]" value="{{ period.end }}" aria-label="Period {{ period.number }} end" required {{ not editable ? 'disabled' }}></td>
+        {% for day in days %}
+            <td data-calendar-col="{{ day }}" data-calendar-cell>
+                {% for block in blocks|filter(block => block.day == day and block.period == period.number) %}
+                    <div class="portal-block-label">{{ block.label|default('Blocked') }}</div>
+                {% endfor %}
+            </td>
+        {% endfor %}
+        {% if editable %}<td><button class="portal-button portal-button-secondary portal-button-sm" type="button" data-remove-setting aria-label="Remove period {{ period.number }}" hidden>Remove</button></td>{% endif %}
+    </tr>
+{% endmacro %}
+
+{% macro block(index, block, days, editable) %}
+    <tr data-setting-row="block">
+        <td>
+            <select data-block-day class="portal-select" name="calendar[blocked_slots][{{ index }}][day]" aria-label="Blocked day" required {{ not editable ? 'disabled' }}>
+                <option value="">Select day</option>
+                {% for day in days %}
+                    <option value="{{ day }}" {{ block.day == day ? 'selected' }}>{{ day|capitalize }}</option>
+                {% endfor %}
+            </select>
+        </td>
+        <td><input data-block-period class="portal-input" type="number" min="1" name="calendar[blocked_slots][{{ index }}][period]" value="{{ block.period }}" aria-label="Blocked period" required {{ not editable ? 'disabled' }}></td>
+        <td><input data-block-label class="portal-input" name="calendar[blocked_slots][{{ index }}][label]" value="{{ block.label }}" aria-label="Blocked slot label" placeholder="Optional" {{ not editable ? 'disabled' }}></td>
+        {% if editable %}<td><button class="portal-button portal-button-secondary portal-button-sm" type="button" data-remove-setting hidden>Remove block</button></td>{% endif %}
+    </tr>
+{% endmacro %}

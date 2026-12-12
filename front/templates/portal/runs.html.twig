@@ -1,0 +1,13 @@
+{% extends 'portal/timetable_layout.html.twig' %}
+
+{% block timetable_section %}history{% endblock %}
+
+{% block timetable_content %}
+    <div class="portal-timetable-heading"><h2>Run history</h2></div>
+    <nav class="portal-segments tw:mb-4" aria-label="Run status filter">
+        {% for value, label in filters %}
+            <a href="{{ value is empty ? path('admin_runs') : path('admin_runs', {status: value}) }}"{% if value == filter %} aria-current="page"{% endif %}>{{ label }}</a>
+        {% endfor %}
+    </nav>
+    {% include 'portal/run_table.html.twig' %}
+{% endblock %}

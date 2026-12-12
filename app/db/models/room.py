@@ -27,9 +27,11 @@ class Room(Base):
     name: Mapped[str] = mapped_column(String(150), nullable=False)
     room_type: Mapped[RoomType] = mapped_column(SQLEnum(RoomType, name="room_type"), nullable=False)
     capacity: Mapped[int] = mapped_column(Integer, nullable=False)
-    school_id: Mapped[int] = mapped_column(ForeignKey("schools.id"), nullable=False, index=True)
+    school_id: Mapped[int | None] = mapped_column(
+        ForeignKey("schools.id", ondelete="SET NULL"), nullable=True, index=True
+    )
     is_shared: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
     is_active: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
-    school: Mapped[School] = relationship(back_populates="rooms")
+    school: Mapped[School | None] = relationship(back_populates="rooms")

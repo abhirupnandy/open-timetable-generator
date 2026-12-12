@@ -1,0 +1,99 @@
+{% extends 'portal/document.html.twig' %}
+{% import 'portal/icons.html.twig' as icons %}
+
+{% block title %}{{ block('content_title')|striptags|trim }} · Open Timetable{% endblock %}
+
+{% block body %}
+    {% set route = app.request.attributes.get('_route') %}
+    {% set is_staff = is_granted('PORTAL_STAFF') %}
+    {% set is_global_admin = is_granted('PORTAL_GLOBAL_ADMIN') %}
+    {% set can_view_school_timetables = is_granted('PORTAL_SCHOOL_TIMETABLE') %}
+    <a class="portal-skip" href="#portal-main">Skip to content</a>
+    <div class="portal-shell" data-portal-shell>
+        <button type="button" class="portal-backdrop" data-nav-close aria-label="Close navigation" tabindex="-1" hidden></button>
+        <aside id="portal-sidebar" class="portal-sidebar" data-portal-sidebar>
+            <div class="portal-sidebar-head">
+                <a class="portal-brand" href="{{ path('admin') }}">
+                    <span class="portal-brand-mark">{{ icons.icon('calendar') }}</span>
+                    <span>Open Timetable</span>
+                </a>
+                <button type="button" class="portal-icon-button portal-sidebar-close" data-nav-close aria-label="Close navigation" hidden>{{ icons.icon('close') }}</button>
+            </div>
+            <nav class="portal-nav" aria-label="Main navigation">
+                {% if is_staff or can_view_school_timetables %}
+                    {% set timetable_routes = ['admin_timetable', 'admin_school_timetable', 'admin_generate', 'admin_runs', 'admin_run', 'admin_room_availability', 'admin_constraints'] %}
+                    <details class="portal-nav-group"{% if route in timetable_routes %} open{% endif %}>
+                        <summary class="portal-nav-link">
+                            {{ icons.icon('calendar', 'tw:size-[1.125rem]') }}
+                            <span>Timetable</span>
+                            {{ icons.icon('chevron', 'portal-nav-chevron tw:size-4') }}
+                        </summary>
+                        <div class="portal-nav-sub">
+                            {{ _self.nav_link('admin_timetable', is_staff ? 'Published' : 'My timetable', route == 'admin_timetable') }}
+                            {% if can_view_school_timetables %}
+                                {{ _self.nav_link('admin_school_timetable', 'School timetables', route == 'admin_school_timetable') }}
+                            {% endif %}
+                            {% if is_global_admin %}{{ _self.nav_link('admin_generate', 'Generate', route == 'admin_generate') }}{% endif %}
+                            {% if is_staff %}{{ _self.nav_link('admin_runs', 'Run history', route in ['admin_runs', 'admin_run']) }}{% endif %}
+                        </div>
+                    </details>
+                {% else %}
+                    {{ _self.nav_link('admin_timetable', 'My timetable', route == 'admin_timetable', 'calendar') }}
+                {% endif %}
+                {% if is_staff %}
+                    {{ _self.nav_link('admin_records', 'School records', route in ['admin_records', 'admin_record_new', 'admin_record_edit', 'admin_record_cleanup'], 'school', {resource: 'courses'}) }}
+                {% endif %}
+                {% if is_global_admin %}
+                    {{ _self.nav_link('admin_imports', 'Imports', route in ['admin_imports', 'admin_workbooks'], 'workbook') }}
+                {% endif %}
+                {% if is_granted('PORTAL_ACCOUNT_DIRECTORY') %}
+                    {{ _self.nav_link('admin_accounts', 'Accounts', route in ['admin_accounts', 'admin_account_new', 'admin_account_edit'], 'users') }}
+                {% endif %}
+            </nav>
+        </aside>
+
+        <div class="portal-workspace" data-portal-workspace>
+            <header class="portal-topbar">
+                <button type="button" class="portal-icon-button portal-menu-toggle" data-nav-toggle aria-expanded="false" aria-controls="portal-sidebar" hidden>
+                    {{ icons.icon('menu') }}<span class="tw:sr-only">Open navigation</span>
+                </button>
+                <details class="portal-topbar-account">
+                    <summary class="portal-account-toggle">
+                        <span class="portal-avatar" aria-hidden="true">{{ app.user.displayName|first|upper }}</span>
+                        <span class="tw:min-w-0">
+                            <span class="portal-account-name">{{ app.user.displayName }}</span>
+                            {% if app.user.schoolName %}<span class="portal-account-school">{{ app.user.schoolName }}</span>{% endif %}
+                        </span>
+                        {{ icons.icon('chevron', 'portal-account-chevron tw:size-3.5') }}
+                    </summary>
+                    <div class="portal-account-menu">
+                        <a href="{{ path('admin_password') }}">
+                            {{ icons.icon('key', 'tw:size-4') }} Change password
+                        </a>
+                    </div>
+                </details>
+                <form action="{{ path('app_logout') }}" method="post">
+                    <input type="hidden" name="_csrf_token" value="{{ csrf_token('logout') }}">
+                    <button class="portal-button portal-button-secondary portal-button-sm" type="submit">
+                        {{ icons.icon('logout', 'tw:size-4') }} Sign out
+                    </button>
+                </form>
+            </header>
+            <main id="portal-main" class="portal-main" tabindex="-1">
+                <div class="portal-page-heading">
+                    <h1>{% block content_title %}Open Timetable{% endblock %}</h1>
+                    <div class="portal-page-actions">{% block page_actions %}{% endblock %}</div>
+                </div>
+                {% block main %}{% endblock %}
+            </main>
+        </div>
+    </div>
+{% endblock %}
+
+{% macro nav_link(route, label, active, icon = null, params = {}) %}
+    {% import 'portal/icons.html.twig' as icons %}
+    <a class="portal-nav-link" href="{{ path(route, params) }}"{% if active %} aria-current="page"{% endif %}>
+        {% if icon %}{{ icons.icon(icon, 'tw:size-[1.125rem]') }}{% endif %}
+        {{ label }}
+    </a>
+{% endmacro %}

@@ -75,7 +75,7 @@ class Faculty(Base):
     allowed_days: Mapped[list[str] | None] = mapped_column(JSONB(none_as_null=True), nullable=True)
 
     school_id: Mapped[int] = mapped_column(
-        ForeignKey("schools.id"),
+        ForeignKey("schools.id", ondelete="CASCADE"),
         nullable=False,
         index=True,
     )
@@ -101,5 +101,5 @@ class Faculty(Base):
     )
 
     teaching_assignments: Mapped[list[TeachingAssignment]] = relationship(
-        back_populates="faculty",
+        back_populates="faculty", passive_deletes="all",
     )

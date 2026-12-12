@@ -1,0 +1,34 @@
+<div class="portal-panel">
+    {% if run.result.entries and schedule.days and schedule.periods %}
+        {% set selected = run.result.entries|filter(entry => entry.session_id == move_session)|first %}
+        <form class="portal-form" action="{{ path('admin_move_session', {id: run.id}) }}" method="post">
+            <input type="hidden" name="_token" value="{{ csrf_token('move-' ~ run.id) }}">
+            {% for key, value in move_filters %}<input type="hidden" name="{{ key }}" value="{{ value }}">{% endfor %}
+            <label for="move-session">Session</label>
+            <select class="portal-select" id="move-session" name="session" required>
+                <option value="">Select a session</option>
+                {% for entry in run.result.entries %}
+                    <option value="{{ entry.session_id }}"{% if selected and entry.session_id == selected.session_id %} selected{% endif %}>{{ entry.subject }} · {{ entry.group_name }} · {{ entry.day|capitalize }} P{{ entry.start_period }}</option>
+                {% endfor %}
+            </select>
+            <label for="move-day">New day</label>
+            <select class="portal-select tw:max-w-44" id="move-day" name="day" required>
+                {% for day in schedule.days %}<option value="{{ day }}"{% if selected and day == selected.day %} selected{% endif %}>{{ day|capitalize }}</option>{% endfor %}
+            </select>
+            <label for="move-period">New start period</label>
+            <select class="portal-select tw:max-w-44" id="move-period" name="period" required>
+                {% for number, period in schedule.periods %}
+                    <option value="{{ number }}"{% if selected and number == selected.start_period %} selected{% endif %}>P{{ number }}{% if period.start %} · {{ period.start }}{% endif %}</option>
+                {% endfor %}
+            </select>
+            <label for="move-room">Room code</label>
+            <input class="portal-input tw:max-w-52" id="move-room" name="room" placeholder="Keep current room">
+            <label for="move-faculty">Faculty employee ID</label>
+            <input class="portal-input tw:max-w-52" id="move-faculty" name="faculty" placeholder="Keep current faculty member">
+            <label class="portal-check"><input class="portal-checkbox" type="checkbox" name="online" value="1"> Move online if the assignment supports it</label>
+            <div class="tw:mt-2"><button class="portal-button portal-button-primary" type="submit">Save as draft</button></div>
+        </form>
+    {% else %}
+        <p class="tw:mb-0">This run has no sessions that you can edit.</p>
+    {% endif %}
+</div>

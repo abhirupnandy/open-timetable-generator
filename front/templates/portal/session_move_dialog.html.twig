@@ -1,0 +1,47 @@
+<dialog class="portal-dialog portal-move-dialog" data-move-dialog aria-labelledby="session-move-title" aria-describedby="session-move-slot">
+    <h2 id="session-move-title">Move session</h2>
+    <p class="portal-move-subject" data-move-summary></p>
+    <p class="portal-dialog-description tw:mb-4" id="session-move-slot" data-move-slot></p>
+    <form class="portal-dialog-form" action="{{ path('admin_move_session', {id: run.id}) }}" method="post">
+        <input type="hidden" name="_token" value="{{ csrf_token('move-' ~ run.id) }}">
+        <input type="hidden" name="session">
+        {% for key, value in move_filters %}<input type="hidden" name="{{ key }}" value="{{ value }}">{% endfor %}
+        <div class="portal-move-fields">
+            <label class="portal-dialog-field">
+                <span>Day</span>
+                <select class="portal-select" name="day" required>
+                    {% for day in schedule.days %}<option value="{{ day }}">{{ day|capitalize }}</option>{% endfor %}
+                </select>
+            </label>
+            <label class="portal-dialog-field">
+                <span>Start period</span>
+                <select class="portal-select" name="period" required>
+                    {% for period in schedule.periods %}
+                        <option value="{{ period.number }}" data-start="{{ period.start }}" data-end="{{ period.end }}">P{{ period.number }}</option>
+                    {% endfor %}
+                </select>
+            </label>
+            <label class="portal-dialog-field">
+                <span>Room</span>
+                <select class="portal-select" name="placement">
+                    <option value="" data-move-current-room>Keep current room</option>
+                    <option value="online">Online / no room</option>
+                    {% for code, name in move_options.rooms %}<option value="room:{{ code }}">{{ name == code ? code : name ~ ' (' ~ code ~ ')' }}</option>{% endfor %}
+                </select>
+            </label>
+            <label class="portal-dialog-field">
+                <span>Faculty</span>
+                <select class="portal-select" name="faculty">
+                    <option value="" data-move-current-faculty>Keep current faculty</option>
+                    {% for code, name in move_options.faculty %}<option value="{{ code }}">{{ name }} ({{ code }})</option>{% endfor %}
+                </select>
+            </label>
+        </div>
+        <p class="portal-alert portal-alert-danger tw:mb-0" role="alert" data-move-error hidden></p>
+        <div class="portal-dialog-actions">
+            <button class="portal-button portal-button-secondary" type="button" data-move-cancel>Cancel</button>
+            <button class="portal-button portal-button-primary" type="submit">Save as draft</button>
+        </div>
+    </form>
+</dialog>
+<script src="{{ asset('session-move.js') }}" defer></script>

@@ -1,0 +1,14 @@
+<!doctype html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>{% block title %}Open Timetable{% endblock %}</title>
+    <link rel="stylesheet" href="{{ asset('portal.css') }}">
+    <script src="{{ asset('portal.js') }}" defer></script>
+</head>
+<body class="{% block body_class %}{% endblock %}">
+    {% include 'portal/toasts.html.twig' %}
+    {% block body %}{% endblock %}
+</body>
+</html>

@@ -1,0 +1,53 @@
+{% extends 'portal/timetable_layout.html.twig' %}
+
+{% block timetable_section %}history{% endblock %}
+
+{% block timetable_content %}
+    <div class="portal-timetable-heading">
+        <div>
+            <a href="{{ path('admin_runs') }}">Back to run history</a>
+            <h2 class="tw:mt-2">Run from <time datetime="{{ run.started_at }}">{{ run.started_at|date('d M Y, H:i') }}</time></h2>
+            <p><span class="portal-status" data-status="{{ run.status }}">{{ run.status|capitalize }}</span>{% if run.published %} · Published{% elseif run.status == 'succeeded' %} · Draft{% endif %}</p>
+        </div>
+        {% if is_granted('PORTAL_GLOBAL_ADMIN') and run.status in ['running', 'succeeded'] %}
+            {% set action = run.status == 'running' ? 'cancel' : (run.published ? 'unpublish' : 'publish') %}
+            <form action="{{ path('admin_run_action', {action}) }}" method="post">
+                <input type="hidden" name="_token" value="{{ csrf_token('run-' ~ action ~ '-' ~ run.id) }}">
+                <input type="hidden" name="id" value="{{ run.id }}">
+                <button class="portal-button portal-button-{{ action == 'publish' ? 'primary' : 'secondary' }}">{{ action|capitalize }}</button>
+            </form>
+        {% endif %}
+    </div>
+    {% if run.error %}<div class="portal-alert portal-alert-danger">{{ run.error }}</div>{% endif %}
+    {% if run.status == 'running' %}
+        <div class="portal-panel portal-toolbar" data-run-progress="{{ path('admin_run_status', {id: run.id}) }}">
+            <span aria-live="polite">Stage <strong data-stage>{{ run.stage|replace({'_': ' '})|capitalize }}</strong></span>
+            <span><span data-elapsed>{{ run.elapsed_seconds|round }}</span> seconds elapsed</span>
+            <a href="{{ path('admin_run', {id: run.id, panel}) }}">Refresh status</a>
+        </div>
+        <script src="{{ asset('run-progress.js') }}" defer></script>
+    {% endif %}
+    <nav class="portal-segments tw:mb-4" aria-label="Run sections">
+        {% for key, label in panels %}
+            <a href="{{ path('admin_run', {id: run.id, panel: key}) }}"{% if panel == key %} aria-current="page"{% endif %}>{{ label }}</a>
+        {% endfor %}
+    </nav>
+    {% if panel == 'schedule' %}
+        {% if run.result %}
+            {% include 'portal/schedule.html.twig' %}
+        {% else %}
+            <div class="portal-empty">This run has no timetable yet.</div>
+        {% endif %}
+    {% elseif panel == 'edit' %}
+        {% include 'portal/run_edit.html.twig' %}
+    {% elseif panel == 'exports' %}
+        <div class="portal-panel portal-downloads">
+            <a class="portal-button portal-button-secondary" href="{{ path('admin_download', {id: run.id, file: 'timetable.pdf'}) }}">Print / PDF</a>
+            {% for file in run.files %}
+                <a class="portal-button portal-button-secondary" href="{{ path('admin_download', {id: run.id, file}) }}">{{ file }}</a>
+            {% endfor %}
+        </div>
+    {% else %}
+        {% include 'portal/run_details.html.twig' %}
+    {% endif %}
+{% endblock %}

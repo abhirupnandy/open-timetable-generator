@@ -18,7 +18,7 @@ from collections.abc import Callable, Mapping
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
-from accounts.scope import user_school_ids
+from accounts.scope import faculty_timetable_school, user_school_ids
 from app.export.csv_export import export_timetable_csv
 from app.export.excel_export import (
     export_day_workbook,
@@ -28,7 +28,7 @@ from app.export.excel_export import (
 )
 from app.export.layout import calendar_from_payload, entries_from_payload
 from app.optimisation.score_report import summary_sheet_rows
-from records.models import Course, Faculty, School
+from records.models import Course, Faculty, School, StudentGroupMembership
 
 # Downloads rebuilt per user, in the order the UI lists them.
 EXPORT_FILES = (
@@ -78,6 +78,8 @@ def scoped_result(user, result: Mapping) -> dict:
     and the score report (whole-institution penalties) is dropped.
     """
 
+    if user.role == "STUDENT":
+        return _student_result(user, result)
     school_ids = user_school_ids(user)
     if school_ids is None:
         return with_school_names(result)
@@ -102,6 +104,75 @@ def scoped_result(user, result: Mapping) -> dict:
         )
 
     return filter_result_entries(result, visible)
+
+
+def school_faculty_result(user, result: Mapping) -> dict | None:
+    """Limit the published faculty view to colleagues and courses from one school."""
+    if user.role != "FACULTY":
+        return None
+    member = (
+        Faculty.objects.select_related("school")
+        .filter(employee_id=user.faculty_employee_id)
+        .first()
+    )
+    school_id = faculty_timetable_school(user, member)
+    if member is None or school_id is None:
+        return None
+
+    faculty_codes = set(
+        Faculty.objects.filter(school_id=school_id, is_active=True)
+        .values_list("employee_id", flat=True)
+    )
+
+    def visible(entry):
+        school_code = entry.get("school_code")
+        in_school = (
+            school_code == member.school.code if school_code
+            else entry.get("school") == member.school.name
+        )
+        return in_school and entry.get("faculty_code") in faculty_codes
+
+    calendar = dict(result.get("calendar") or {})
+    calendar.pop("group_blocked_slots", None)
+    return {
+        "scope": "school-faculty",
+        "entries": [entry for entry in result.get("entries") or [] if visible(entry)],
+        "calendar": calendar,
+    }
+
+
+def _student_result(user, result: Mapping) -> dict:
+    memberships = StudentGroupMembership.objects.filter(
+        student__enrollment_number=user.student_enrollment_number, academic_group__is_active=True
+    ).values_list(
+        "academic_group__code",
+        "academic_group__course__school__code",
+        "academic_group__course__school__name",
+    )
+    parents = result.get("group_parents") or {}
+    school_codes: dict[str, set[str]] = {}
+    school_names: dict[str, set[str]] = {}
+    for group, school_code, school_name in memberships:
+        seen = set()
+        while group and group not in seen:
+            seen.add(group)
+            school_codes.setdefault(group, set()).add(school_code)
+            school_names.setdefault(group, set()).add(school_name)
+            group = parents.get(group)
+
+    def visible(entry):
+        groups = entry.get("attending_group_codes") or [entry["group_code"]]
+        if school_code := entry.get("school_code"):
+            return any(school_code in school_codes.get(group, ()) for group in groups)
+        return any(entry.get("school") in school_names.get(group, ()) for group in groups)
+
+    scoped = filter_result_entries(result, visible)
+    return {
+        "scope": "student",
+        "entries": scoped["entries"],
+        "calendar": scoped["calendar"],
+        "group_parents": scoped["group_parents"],
+    }
 
 
 def filter_result_entries(result: Mapping, visible: Callable[[dict], bool]) -> dict:

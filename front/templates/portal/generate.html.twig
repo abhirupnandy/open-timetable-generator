@@ -1,0 +1,31 @@
+{% extends 'portal/timetable_layout.html.twig' %}
+
+{% block timetable_section %}generate{% endblock %}
+
+{% block timetable_content %}
+    <div class="portal-timetable-heading"><h2>Generate timetable</h2></div>
+    {% if not assignments %}
+        <div class="portal-alert portal-alert-warning">There are no teaching assignments. <a href="{{ path('admin_imports') }}">Open Imports</a> to add scheduling data.</div>
+    {% endif %}
+    {% if running %}
+        <div class="portal-alert portal-alert-info">The solver is running. <a href="{{ path('admin_run', {id: running.id}) }}">View progress</a></div>
+    {% endif %}
+    <div class="portal-panel">
+        <form action="{{ path('admin_run_action', {action: 'start'}) }}" method="post" class="portal-panel-form">
+            <input type="hidden" name="_token" value="{{ csrf_token('run-start-') }}">
+            <label for="run-seconds">Solver time limit (seconds)</label>
+            <div class="portal-inline-form">
+                <input class="portal-input tw:max-w-28" id="run-seconds" type="number" name="seconds" min="0" max="604800" step="any" placeholder="{{ solver.max_time_seconds }}">
+                <button type="submit" class="portal-button portal-button-primary" {{ running or not assignments ? 'disabled' }}>Start solver</button>
+            </div>
+        </form>
+        <p class="portal-muted">{{ assignments }} teaching assignments · {{ solver.workers }} solver workers</p>
+        {% if hard_constraints %}
+            <details><summary>Active optional hard constraints</summary>
+                <ul class="tw:mt-2 tw:mb-0">{% for constraint in hard_constraints %}<li>{{ constraint|replace({'_': ' '})|capitalize }}</li>{% endfor %}</ul>
+            </details>
+        {% endif %}
+    </div>
+    <div class="portal-timetable-heading tw:mt-5"><h2>Recent runs</h2><a href="{{ path('admin_runs') }}">View run history</a></div>
+    {% include 'portal/run_table.html.twig' %}
+{% endblock %}

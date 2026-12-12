@@ -16,7 +16,14 @@ from app.export.layout import calendar_from_payload, entries_from_payload
 from app.export.pdf_export import timetable_pdf
 from records.models import Faculty, Room
 
-from .exports import EXPORT_FILES, GLOBAL_ONLY_FILES, render_export, scoped_result
+from .exports import (
+    EXPORT_FILES,
+    GLOBAL_ONLY_FILES,
+    filter_result_entries,
+    render_export,
+    school_faculty_result,
+    scoped_result,
+)
 from .models import TimetableRun
 from .run_service import DjangoRunService, RunServiceError
 
@@ -71,7 +78,7 @@ def _payload(run: TimetableRun, user) -> dict:
         "finished_at": run.finished_at.isoformat() if run.finished_at else None,
         "elapsed_seconds": run.elapsed_seconds,
         "max_time_seconds": run.max_time_seconds,
-        "session_count": run.session_count,
+        "session_count": None if user.role == "STUDENT" else run.session_count,
         "total_weighted_penalty": run.total_weighted_penalty if global_access else None,
         "solver_status": run.solver_status,
         "error": run.error_summary
@@ -87,7 +94,7 @@ def _payload(run: TimetableRun, user) -> dict:
 
 def _visible_runs(user):
     runs = TimetableRun.objects.all()
-    if user.role == "FACULTY":
+    if user.role in {"FACULTY", "STUDENT"}:
         runs = runs.filter(status="succeeded", published=True)
     return runs
 
@@ -118,6 +125,8 @@ def runs(request):
     if user.role in {"ADMIN", "COORDINATOR"}:
         DjangoRunService.recover_interrupted_runs()
     queryset = _visible_runs(user)
+    if request.GET.get("published") == "true":
+        queryset = queryset.filter(status="succeeded", published=True)
     status_filter = request.GET.get("status_filter")
     if status_filter and user.role in {"ADMIN", "COORDINATOR"}:
         queryset = queryset.filter(status=status_filter)
@@ -142,6 +151,20 @@ def run_detail(request, run_id: str):
         return HttpResponse(status=204)
     if request.method != "GET":
         return JsonResponse({"detail": "Method not allowed"}, status=405)
+    if request.GET.get("scope") == "school-faculty":
+        if run.status != "succeeded" or not run.published:
+            return JsonResponse({"detail": "Published timetable not found"}, status=404)
+        result = run.result_json
+        if isinstance(result, str):
+            result = json.loads(result)
+        scoped = school_faculty_result(user, result or {})
+        if scoped is None:
+            return JsonResponse({"detail": "School faculty timetable access required"}, status=403)
+        return JsonResponse({
+            "id": run.id,
+            "started_at": run.started_at.isoformat(),
+            "result": scoped,
+        })
     if run.status == "running":
         DjangoRunService.recover_interrupted_runs(run_id)
         run.refresh_from_db()
@@ -177,12 +200,27 @@ def run_pdf(request, run_id: str):
     if run is None or run.status != "succeeded" or not run.result_json:
         return JsonResponse({"detail": "Only succeeded runs can be printed"}, status=409)
     result = run.result_json if isinstance(run.result_json, dict) else json.loads(run.result_json)
-    result = scoped_result(user, result)
     by = request.GET.get("by", "group")
     if by not in {"group", "faculty", "room"}:
         return JsonResponse({"detail": "by must be group, faculty, or room"}, status=422)
     entities = request.GET.getlist("entity") or None
-    if user.role == "FACULTY":
+    school_view = request.GET.get("scope") == "school-faculty"
+    if school_view:
+        result = school_faculty_result(user, result) if run.published else None
+        if result is None or by != "faculty":
+            return JsonResponse({"detail": "School faculty timetable access required"}, status=403)
+        visible_codes = {entry["faculty_code"] for entry in result["entries"]}
+        if entities and not set(entities) <= visible_codes:
+            return JsonResponse({"detail": "Faculty timetable outside your school"}, status=403)
+    else:
+        result = scoped_result(user, result)
+    if school := request.GET.get("school"):
+        if user.role != "ADMIN" or user_school_ids(user) is not None:
+            return JsonResponse(
+                {"detail": "Only the global administrator can filter by school"}, status=403
+            )
+        result = filter_result_entries(result, lambda entry: entry.get("school") == school)
+    if user.role == "FACULTY" and not school_view:
         member = Faculty.objects.filter(employee_id=user.faculty_employee_id).first()
         if member is None:
             return JsonResponse({"detail": "Faculty profile not found"}, status=403)
@@ -190,6 +228,8 @@ def run_pdf(request, run_id: str):
         if by != "faculty" or (entities and not set(entities) <= own):
             return JsonResponse({"detail": "You can only print your own timetable"}, status=403)
         entities = None
+    if user.role == "STUDENT" and (by != "group" or entities):
+        return JsonResponse({"detail": "You can only print your own timetable"}, status=403)
     pdf = timetable_pdf(
         entries_from_payload(result.get("entries", [])),
         calendar_from_payload(result.get("calendar", {})),
@@ -239,6 +279,8 @@ def room_availability(request):
     user, error = _auth(request)
     if error:
         return error
+    if user.role == "STUDENT":
+        return JsonResponse({"detail": "Room availability is unavailable to students"}, status=403)
     run_id = request.GET.get("run_id")
     if not run_id:
         return JsonResponse({"detail": "run_id is required"}, status=422)

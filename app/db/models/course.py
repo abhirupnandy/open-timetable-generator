@@ -18,12 +18,18 @@ class Course(Base):
     id: Mapped[int] = mapped_column(primary_key=True)
     code: Mapped[str] = mapped_column(String(30), unique=True, nullable=False, index=True)
     name: Mapped[str] = mapped_column(String(150), nullable=False)
-    school_id: Mapped[int] = mapped_column(ForeignKey("schools.id"), nullable=False, index=True)
+    school_id: Mapped[int] = mapped_column(
+        ForeignKey("schools.id", ondelete="CASCADE"), nullable=False, index=True
+    )
     duration_years: Mapped[int] = mapped_column(Integer, nullable=False)
     total_semesters: Mapped[int] = mapped_column(Integer, nullable=False)
     is_active: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
     school: Mapped[School] = relationship(back_populates="courses")
-    academic_groups: Mapped[list[AcademicGroup]] = relationship(back_populates="course")
-    teaching_assignments: Mapped[list[TeachingAssignment]] = relationship(back_populates="course")
+    academic_groups: Mapped[list[AcademicGroup]] = relationship(
+        back_populates="course", passive_deletes="all"
+    )
+    teaching_assignments: Mapped[list[TeachingAssignment]] = relationship(
+        back_populates="course", passive_deletes="all"
+    )

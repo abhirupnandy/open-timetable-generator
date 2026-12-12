@@ -1,0 +1,168 @@
+{% import _self as cards %}
+{% import 'portal/icons.html.twig' as icons %}
+{% set route = app.request.attributes.get('_route') %}
+{% set routeParams = app.request.attributes.get('_route_params')|merge(panel is defined ? {panel} : {}) %}
+{% set can_browse = is_granted('PORTAL_STAFF') %}
+{% set can_move = move_options is not null %}
+{% set school_filter = schedule.school ? {school: schedule.school} : {} %}
+{% set move_filters = {by: schedule.mode, entity: schedule.entity, layout: schedule.layout}|merge(school_filter) %}
+<div class="portal-toolbar portal-schedule-tools">
+    {% if can_browse %}
+        <nav class="portal-segments" aria-label="Timetable views">
+            {% for mode, label in {'group': 'Groups', 'faculty': 'Faculty', 'room': 'Rooms'} %}
+                <a href="{{ path(route, routeParams|merge({by: mode, layout: schedule.layout})|merge(school_filter)) }}"{% if schedule.mode == mode %} aria-current="page"{% endif %}>{{ label }}</a>
+            {% endfor %}
+        </nav>
+    {% endif %}
+    {% if schedule.schools %}
+        <form class="portal-inline-form" method="get" action="{{ path(route, app.request.attributes.get('_route_params')) }}">
+            {% if panel is defined %}<input type="hidden" name="panel" value="{{ panel }}">{% endif %}
+            <input type="hidden" name="by" value="{{ schedule.mode }}">
+            <input type="hidden" name="layout" value="{{ schedule.layout }}">
+            <label class="tw:sr-only" for="schedule-school">School</label>
+            <select class="portal-select" id="schedule-school" name="school">
+                <option value="">All schools</option>
+                {% for school in schedule.schools %}<option value="{{ school }}"{% if schedule.school == school %} selected{% endif %}>{{ school }}</option>{% endfor %}
+            </select>
+            <button class="portal-button portal-button-secondary" type="submit">Filter school</button>
+        </form>
+    {% endif %}
+    {% if can_browse or school_view|default(false) %}
+        <form class="portal-inline-form" method="get" action="{{ path(route, app.request.attributes.get('_route_params')) }}">
+            {% if panel is defined %}<input type="hidden" name="panel" value="{{ panel }}">{% endif %}
+            <input type="hidden" name="by" value="{{ schedule.mode }}">
+            <input type="hidden" name="layout" value="{{ schedule.layout }}">
+            {% if schedule.school %}<input type="hidden" name="school" value="{{ schedule.school }}">{% endif %}
+            <label class="tw:sr-only" for="entity">Filter timetable</label>
+            <select class="portal-select" id="entity" name="entity">
+                <option value="">All {{ schedule.mode == 'faculty' ? 'faculty' : schedule.mode ~ 's' }}</option>
+                {% for code, name in schedule.options %}
+                    <option value="{{ code }}" {{ schedule.entity == code ? 'selected' }}>{{ name }}</option>
+                {% endfor %}
+            </select>
+            <button class="portal-button portal-button-secondary" type="submit">Apply</button>
+        </form>
+    {% endif %}
+    <div class="portal-schedule-actions">
+        {% if schedule.periods and schedule.entries %}
+            {% set layouts = {week: 'Week', agenda: 'Agenda'} %}
+            <nav class="portal-segments" aria-label="Schedule layout">
+                {% for layout, label in layouts %}
+                    <a href="{{ path(route, routeParams|merge(move_filters)|merge({layout})) }}"{% if schedule.layout == layout %} aria-current="page"{% endif %}>{{ label }}</a>
+                {% endfor %}
+            </nav>
+        {% endif %}
+        {% if not school_view|default(false) or schedule.entries %}
+            {% set print_params = {id: run.id, file: 'timetable.pdf', by: schedule.mode, entity: schedule.entity}|merge(school_filter) %}
+            {% if school_view|default(false) %}{% set print_params = print_params|merge({scope: 'school-faculty'}) %}{% endif %}
+            <a class="portal-button portal-button-secondary" href="{{ path('admin_download', print_params) }}">
+                {{ icons.icon('print', 'tw:size-4') }} Print / PDF
+            </a>
+        {% endif %}
+    </div>
+</div>
+{% if schedule.entries is empty %}
+    <div class="portal-empty">No sessions match this timetable.</div>
+{% else %}
+    {% if can_move %}
+        <p class="portal-schedule-hint">Select a session to move it to a new draft.{% if schedule.layout == 'week' and schedule.periods %}<span class="portal-drag-hint" data-drag-hint hidden> You can also drag it to another slot.</span>{% endif %}</p>
+    {% endif %}
+    {% if schedule.layout == 'week' and schedule.periods %}
+        {% set grid = schedule.grid %}
+        <div class="portal-grid-scroll" tabindex="0" role="region" aria-label="Weekly timetable grid"{% if can_move %} data-move-grid{% endif %}>
+            <table class="portal-grid" style="--period-count: {{ schedule.periods|length }}; --week-tracks: {{ grid.columns|map(period => period ? 'minmax(0, 1fr)' : 'var(--lunch-width)')|join(' ') }}">
+                <colgroup>
+                    <col class="portal-grid-day-col">
+                    {% for period in grid.columns %}<col{% if not period %} class="portal-grid-lunch-col"{% endif %}>{% endfor %}
+                </colgroup>
+                <thead>
+                    <tr>
+                        <th class="portal-grid-day-heading" scope="col">Day</th>
+                        {% for period in grid.columns %}
+                            {% if period %}
+                                <th scope="col">
+                                    P{{ period.number }}{% if period.start and period.end %}<small>{{ period.start }}–{{ period.end }}</small>{% endif %}
+                                </th>
+                            {% else %}
+                                <th class="portal-grid-lunch" scope="col">Lunch</th>
+                            {% endif %}
+                        {% endfor %}
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for day in schedule.days %}
+                        {% set day_cards = grid.days[day]|default([]) %}
+                        {% set lanes = max(1, max(day_cards|map(card => card.lane)|merge([0]))) %}
+                        {% set day_blocks = grid.blocks[day]|default({}) %}
+                        <tr>
+                            <th class="portal-grid-day-heading" scope="row">{{ day|capitalize }}</th>
+                            <td colspan="{{ grid.columns|length }}">
+                                <div class="portal-grid-day" style="--lanes: {{ lanes }}{% if day_blocks %}; --block-track: auto{% endif %}"{% if can_move %} data-drop-day="{{ day }}"{% endif %}>
+                                    {% for period in grid.columns %}
+                                        {% set blocks = period ? day_blocks[period.number]|default([]) : [] %}
+                                        <div aria-hidden="true" class="portal-grid-period{{ not period ? ' portal-grid-lunch' : (blocks ? ' portal-blocked' : '') }}" style="grid-column: {{ loop.index }}"{% if can_move and period %} data-drop-period="{{ period.number }}"{% endif %}></div>
+                                        {% if blocks %}
+                                            <div class="portal-grid-block" style="grid-column: {{ loop.index }}">
+                                                <span class="tw:sr-only">Period {{ period.number }} </span>{{ blocks|join(' · ') }}
+                                            </div>
+                                        {% endif %}
+                                    {% endfor %}
+                                    {% for card in day_cards %}
+                                        <div class="portal-grid-card" style="grid-column: {{ card.start }} / {{ card.end }}; grid-row: {{ card.lane + (day_blocks ? 1 : 0) }}">
+                                            {{ cards.session(card.entry, schedule, run.id, can_move, move_filters, false) }}
+                                        </div>
+                                    {% endfor %}
+                                </div>
+                            </td>
+                        </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    {% else %}
+        <div class="portal-week">
+            {% for day in schedule.days %}
+                <section class="portal-day" aria-label="{{ day|capitalize }}">
+                    <h3>{{ day|capitalize }}</h3>
+                    {% for entry in schedule.entries[day]|default([]) %}
+                        {{ cards.session(entry, schedule, run.id, can_move, move_filters, true) }}
+                    {% else %}
+                        <p class="portal-free">No sessions</p>
+                    {% endfor %}
+                </section>
+            {% endfor %}
+        </div>
+    {% endif %}
+    {% if can_move %}
+        {% include 'portal/session_move_dialog.html.twig' %}
+    {% endif %}
+{% endif %}
+
+{% macro session(entry, schedule, run_id, editable, filters, show_time) %}
+    {% import 'portal/icons.html.twig' as icons %}
+    {% set start = schedule.periods[entry.start_period].start|default(null) %}
+    {% set end = schedule.periods[entry.end_period].end|default(null) %}
+    {% set periods = 'P' ~ entry.start_period ~ (entry.end_period > entry.start_period ? '–P' ~ entry.end_period : '') %}
+    {% set time = start and end ? start ~ '–' ~ end : periods %}
+    {% set room = entry.room ?? '' %}
+    {% set tag = editable ? 'a' : 'article' %}
+    <{{ tag }} class="portal-session" style="--session-hue: {{ entry.hue }}"
+       {% if editable %}
+           href="{{ path('admin_run', {id: run_id, panel: 'edit', session: entry.session_id}|merge(filters)) }}"
+           data-move-session="{{ entry.session_id }}" data-move-day="{{ entry.day }}"
+           data-move-start="{{ entry.start_period }}" data-move-end="{{ entry.end_period }}"
+           data-move-subject="{{ entry.subject }}" data-move-group="{{ entry.group_name }}"
+           data-move-room="{{ room }}" data-move-faculty="{{ entry.faculty }}"
+       {% endif %}>
+        <span class="{{ show_time ? 'portal-time' : 'tw:sr-only' }}">{{ time }}</span>
+        <span class="portal-session-title">
+            <strong>{{ entry.subject }}</strong>
+            {% if editable %}{{ icons.icon('edit', 'tw:size-3.5') }}<span class="tw:sr-only">Move session</span>{% endif %}
+        </span>
+        <span class="portal-session-meta">
+            {{ [schedule.mode != 'group' or not schedule.entity ? entry.group_name : '',
+                schedule.mode != 'faculty' or not schedule.entity ? entry.faculty : '',
+                schedule.mode != 'room' or not schedule.entity ? (room ?: 'Online') : '']|filter(value => value is not empty)|join(' · ') }}
+        </span>
+    </{{ tag }}>
+{% endmacro %}

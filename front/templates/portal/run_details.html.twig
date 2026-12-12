@@ -1,0 +1,69 @@
+{% import 'portal/sortable_table.html.twig' as table %}
+<dl class="portal-run-facts">
+    <div><dt>Stage</dt><dd>{{ run.stage|replace({'_': ' '})|capitalize }}</dd></div>
+    <div><dt>Solver status</dt><dd>{{ run.solver_status|default('—') }}</dd></div>
+    <div><dt>Elapsed</dt><dd>{{ run.elapsed_seconds|round(1) }} s</dd></div>
+    {% if is_granted('PORTAL_GLOBAL_ADMIN') %}
+        <div><dt>Sessions</dt><dd>{{ run.session_count }}</dd></div>
+        <div><dt>Weighted penalty</dt><dd>{{ run.total_weighted_penalty ?? '—' }}</dd></div>
+    {% endif %}
+</dl>
+{% set validation = run.result.validation|default(null) %}
+{% if validation %}
+    <div class="portal-panel tw:mt-5">
+        <h3>Schedule validation</h3>
+        <p class="tw:mb-0">{{ validation.is_valid ? 'Valid timetable' : 'Schedule has validation issues' }}{% if is_granted('PORTAL_GLOBAL_ADMIN') %} · {{ validation.conflicts }} conflicts{% endif %}</p>
+        {% if validation.violations %}
+            <ul class="tw:mt-2 tw:mb-0">{% for violation in validation.violations %}<li>{{ violation.message }}</li>{% endfor %}</ul>
+        {% endif %}
+    </div>
+{% endif %}
+{% set score = run.result.score_report|default(null) %}
+{% if is_granted('PORTAL_GLOBAL_ADMIN') and score %}
+    <div class="portal-panel tw:mt-5">
+        <h3>Score report</h3>
+        <dl class="portal-run-facts">
+            {% for label, value in {'Objective': score.objective_value, 'Best bound': score.best_bound, 'Weighted penalty': score.total_weighted_penalty} %}
+                <div><dt>{{ label }}</dt><dd>{{ value ?? '—' }}</dd></div>
+            {% endfor %}
+            {% for key, value in score.metrics|default({}) %}
+                <div><dt>{{ key|replace({'_': ' '})|capitalize }}</dt><dd>{{ value }}</dd></div>
+            {% endfor %}
+        </dl>
+        {% if score.constraints %}
+            <div class="portal-table-scroll">
+            <table class="portal-table portal-table-banded" data-sortable-table>
+                <thead><tr>{{ table.header('Constraint') }}{{ table.header('Mode') }}{{ table.header('Weight', null, 'number') }}{{ table.header('Weighted penalty', null, 'number') }}</tr></thead>
+                    <tbody>
+                    {% for constraint in score.constraints %}
+                        <tr><td>{{ constraint.key|replace({'_': ' '})|capitalize }}</td><td>{{ constraint.mode|capitalize }}</td><td>{{ constraint.weight }}</td><td>{{ constraint.weighted_penalty }}</td></tr>
+                    {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+        {% endif %}
+    </div>
+{% endif %}
+{% if run.result.diagnostics|default([]) %}
+    <details class="portal-panel tw:mt-5"><summary>Solver diagnostics</summary>
+        <ul class="tw:mt-2 tw:mb-0">{% for item in run.result.diagnostics %}<li>{{ item }}</li>{% endfor %}</ul>
+    </details>
+{% endif %}
+{% if run.log or run.error_detail %}
+    <details class="portal-panel tw:mt-5"><summary>Run log</summary><pre class="tw:mb-0 tw:mt-2">{{ run.log }}{{ run.error_detail }}</pre></details>
+{% endif %}
+{% if is_granted('PORTAL_GLOBAL_ADMIN') and run.status != 'running' %}
+    {% embed 'portal/confirmation_dialog.html.twig' with {
+        dialog_id: 'delete-run',
+        title: 'Delete run',
+        description: 'This removes the run and its export files.',
+        confirmation: 'Delete this run and its export files',
+        action: path('admin_run_action', {action: 'delete'}),
+        wrapper_class: 'tw:mt-5'
+    } %}
+        {% block fields %}
+            <input type="hidden" name="_token" value="{{ csrf_token('run-delete-' ~ run.id) }}">
+            <input type="hidden" name="id" value="{{ run.id }}">
+        {% endblock %}
+    {% endembed %}
+{% endif %}

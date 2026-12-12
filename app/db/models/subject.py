@@ -27,8 +27,12 @@ class Subject(Base):
     subject_type: Mapped[SubjectType] = mapped_column(
         SQLEnum(SubjectType, name="subject_type"), nullable=False
     )
-    school_id: Mapped[int | None] = mapped_column(ForeignKey("schools.id"), index=True)
+    school_id: Mapped[int | None] = mapped_column(
+        ForeignKey("schools.id", ondelete="CASCADE"), index=True
+    )
     is_active: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
-    teaching_assignments: Mapped[list[TeachingAssignment]] = relationship(back_populates="subject")
+    teaching_assignments: Mapped[list[TeachingAssignment]] = relationship(
+        back_populates="subject", passive_deletes="all"
+    )

@@ -1,0 +1,65 @@
+{% extends 'portal/timetable_layout.html.twig' %}
+
+{% block timetable_section %}constraints{% endblock %}
+
+{% block timetable_content %}
+    {% set editable = is_granted('PORTAL_GLOBAL_ADMIN') %}
+    <div class="portal-timetable-heading"><h2>Timetable constraints</h2></div>
+    <nav class="portal-segments tw:mb-4" aria-label="Constraint sections">
+        {% for key, label in sections %}
+            <a href="{{ path('admin_constraints', {section: key}) }}"{% if section == key %} aria-current="page"{% endif %}>{{ label }}</a>
+        {% endfor %}
+    </nav>
+    {% if error %}<div class="portal-alert {{ outdated ? 'portal-alert-warning' : 'portal-alert-danger' }}" role="alert" data-toast-kind="{{ outdated ? 'warning' : 'error' }}" data-toast-message="{{ error }}">{{ error }}</div>{% endif %}
+    <form method="post" action="{{ path('admin_constraints', {section}) }}" class="portal-panel" {{ structured ? 'data-structured-settings' : 'data-constraint-editor' }}>
+        <input type="hidden" name="_token" value="{{ csrf_token('timetable-constraints') }}">
+        <input type="hidden" name="version" value="{{ version }}">
+        <div class="portal-timetable-heading">
+            <h3>{{ sections[section] }}</h3>
+            {% if not structured %}<button class="portal-button portal-button-secondary portal-button-sm" type="button" data-settings-toggle hidden>Show JSON</button>{% endif %}
+        </div>
+        {% if section == 'calendar' %}
+            {% include 'portal/calendar_settings.html.twig' %}
+        {% elseif section == 'joint_groups' %}
+            {% include 'portal/joint_group_settings.html.twig' %}
+        {% else %}
+            <div data-settings-fields class="portal-settings-grid" hidden></div>
+            <div data-settings-json>
+                <label class="portal-label" for="settings-json">Configuration (JSON)</label>
+                <textarea class="portal-input portal-config-editor" id="settings-json" name="settings" rows="12" spellcheck="false" {{ not editable ? 'readonly' }}>{{ settings }}</textarea>
+            </div>
+        {% endif %}
+        {% if structured %}<input type="hidden" name="editor_complete" value="1">{% endif %}
+        {% if editable %}
+            <div class="portal-toolbar tw:mt-3 tw:mb-0">
+                <button class="portal-button portal-button-primary" type="submit" {{ outdated ? 'disabled' }}>Save settings</button>
+                <a class="portal-button portal-button-secondary" href="{{ path('admin_constraints', {section}) }}">{{ outdated ? 'Reload settings' : 'Discard changes' }}</a>
+            </div>
+        {% endif %}
+    </form>
+    <script src="{{ asset(structured ? 'timetable-settings.js' : 'constraint-editor.js') }}" defer></script>
+    {% if summary %}
+        <details class="portal-panel tw:mt-5">
+            <summary>Current configuration summary</summary>
+            <ul class="tw:mt-2 tw:mb-0">{% for line in summary %}<li>{{ line }}</li>{% endfor %}</ul>
+        </details>
+    {% endif %}
+    {% if editable %}
+        {% embed 'portal/confirmation_dialog.html.twig' with {
+            dialog_id: 'restore-constraints',
+            title: 'Restore default configuration',
+            submit_label: 'Restore defaults',
+            description: 'This replaces the calendar, solver, and constraints settings with their defaults.',
+            confirmation: 'Restore defaults for all timetable settings',
+            action: path('admin_constraints', {section}),
+            disabled: outdated,
+            wrapper_class: 'tw:mt-5'
+        } %}
+            {% block fields %}
+                <input type="hidden" name="_token" value="{{ csrf_token('timetable-constraints') }}">
+                <input type="hidden" name="version" value="{{ version }}">
+                <input type="hidden" name="action" value="reset">
+            {% endblock %}
+        {% endembed %}
+    {% endif %}
+{% endblock %}

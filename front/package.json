@@ -1,0 +1,15 @@
+{
+  "name": "open-timetable-symfony-frontend",
+  "private": true,
+  "scripts": {
+    "build": "tailwindcss -i assets/styles/portal.css -o public/portal.css --minify",
+    "watch": "tailwindcss -i assets/styles/portal.css -o public/portal.css --watch"
+  },
+  "engines": {
+    "node": ">=22"
+  },
+  "devDependencies": {
+    "@tailwindcss/cli": "^4.3.5",
+    "tailwindcss": "^4.3.5"
+  }
+}

@@ -27,6 +27,7 @@ urlpatterns = [
     path("api/v1/auth/password", auth_views.password, name="auth-password"),
     path("api/v1/users", auth_views.users, name="users"),
     path("api/v1/users/<int:user_id>", auth_views.user_detail, name="user-detail"),
+    path("api/v1/users/directory", auth_views.account_directory, name="account-directory"),
     path("api/v1/users/faculty-accounts", auth_views.faculty_accounts, name="faculty-accounts"),
     path("api/v1/timetable/config", config_views.config, name="timetable-config"),
     path("api/v1/timetable/config/schema", config_views.schema, name="timetable-config-schema"),
@@ -74,15 +75,26 @@ urlpatterns = [
     path("api/v1/data/sample", data_views.sample, name="data-sample"),
     path("api/v1/data/summary", data_views.summary, name="data-summary"),
     path("api/v1/data/import", data_views.import_data, name="data-import"),
+    path("api/v1/data/seed", data_views.seed_data, name="data-seed"),
     path("api/v1/data/export", data_views.export_data, name="data-export"),
     path("api/v1/data/student-roster", data_views.student_roster, name="student-roster"),
     path("api/v1/data/clear", data_views.clear_data, name="data-clear"),
+    path("api/v1/data/cleanup", data_views.cleanup_data, name="data-cleanup"),
     path("api/v1/schools", record_views.schools, name="schools"),
     path("api/v1/schools/<int:school_id>", record_views.school_detail, name="school-detail"),
     path("api/v1/faculty", record_views.faculty, name="faculty"),
     path("api/v1/faculty/<int:faculty_id>", record_views.faculty_detail, name="faculty-detail"),
     path(
         "api/v1/groups/<int:group_id>/students", record_views.group_students, name="group-students"
+    ),
+    *(
+        path(
+            f"api/v1/{resource}/bulk-delete",
+            record_views.bulk_delete,
+            {"resource": resource},
+            name=f"{resource}-bulk-delete",
+        )
+        for resource in record_views.BULK_DELETE_MODELS
     ),
     path("api/v1/<str:resource>", record_views.resource_list, name="resource-list"),
     path(

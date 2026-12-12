@@ -27,9 +27,11 @@ class AcademicGroup(Base):
     group_type: Mapped[GroupType] = mapped_column(
         SQLEnum(GroupType, name="group_type"), nullable=False
     )
-    course_id: Mapped[int] = mapped_column(ForeignKey("courses.id"), nullable=False, index=True)
+    course_id: Mapped[int] = mapped_column(
+        ForeignKey("courses.id", ondelete="CASCADE"), nullable=False, index=True
+    )
     parent_group_id: Mapped[int | None] = mapped_column(
-        ForeignKey("academic_groups.id"), nullable=True, index=True
+        ForeignKey("academic_groups.id", ondelete="CASCADE"), nullable=True, index=True
     )
     capacity: Mapped[int | None] = mapped_column(Integer, nullable=True)
     is_active: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
@@ -39,7 +41,9 @@ class AcademicGroup(Base):
     parent_group: Mapped[AcademicGroup | None] = relationship(
         back_populates="child_groups", remote_side="AcademicGroup.id"
     )
-    child_groups: Mapped[list[AcademicGroup]] = relationship(back_populates="parent_group")
+    child_groups: Mapped[list[AcademicGroup]] = relationship(
+        back_populates="parent_group", passive_deletes="all"
+    )
     teaching_assignments: Mapped[list[TeachingAssignment]] = relationship(
-        back_populates="academic_group"
+        back_populates="academic_group", passive_deletes="all"
     )

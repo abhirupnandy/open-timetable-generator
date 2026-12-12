@@ -2,14 +2,18 @@ from __future__ import annotations
 
 import json
 from datetime import UTC, datetime
+from typing import Annotated
 
 from django.db import IntegrityError, transaction
 from django.db.models import Q
 from django.http import JsonResponse
 from django.views.decorators.csrf import csrf_exempt
+from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
 from accounts.scope import room_scope_queryset, scope_queryset, user_school_ids
 from accounts.views import _token_user
+from timetable.cleanup import CleanupError, CleanupOptions, cleanup_scheduling_data
+from timetable.django_workbook import lock_scheduling_data
 
 from .models import (
     AcademicGroup,
@@ -104,8 +108,10 @@ def schools(request):
                 created_at=now,
                 updated_at=now,
             )
-        except Exception as exc:  # database uniqueness errors have one public shape
-            return JsonResponse({"detail": f"Could not create school: {exc}"}, status=409)
+        except (IntegrityError, TypeError, ValueError):
+            return JsonResponse(
+                {"detail": "Could not create a school with those values"}, status=409
+            )
         return JsonResponse(_school_payload(row), status=201)
     return JsonResponse({"detail": "Method not allowed"}, status=405)
 
@@ -128,7 +134,10 @@ def school_detail(request, school_id: int):
             {"detail": "Only the global administrator can change schools"}, status=403
         )
     if request.method == "DELETE":
-        row.delete()
+        try:
+            cleanup_scheduling_data(CleanupOptions(mode="schools", ids=[row.id], confirm=True))
+        except CleanupError as exc:
+            return JsonResponse({"detail": str(exc)}, status=409)
         return JsonResponse({}, status=204)
     if request.method != "PATCH":
         return JsonResponse({"detail": "Method not allowed"}, status=405)
@@ -138,7 +147,10 @@ def school_detail(request, school_id: int):
             value = data[field].strip() if isinstance(data[field], str) else data[field]
             setattr(row, field, value)
     row.updated_at = datetime.now(UTC)
-    row.save()
+    try:
+        row.save()
+    except IntegrityError:
+        return JsonResponse({"detail": "Could not update the school with those values"}, status=409)
     return JsonResponse(_school_payload(row))
 
 
@@ -176,8 +188,10 @@ def faculty(request):
                 created_at=now,
                 updated_at=now,
             )
-        except Exception as exc:
-            return JsonResponse({"detail": f"Could not create faculty: {exc}"}, status=409)
+        except (IntegrityError, TypeError, ValueError):
+            return JsonResponse(
+                {"detail": "Could not create faculty with those values"}, status=409
+            )
         return JsonResponse(_faculty_payload(row), status=201)
     return JsonResponse({"detail": "Method not allowed"}, status=405)
 
@@ -220,7 +234,10 @@ def faculty_detail(request, faculty_id: int):
             value = data[field].strip() if isinstance(data[field], str) else data[field]
             setattr(row, field, value)
     row.updated_at = datetime.now(UTC)
-    row.save()
+    try:
+        row.save()
+    except IntegrityError:
+        return JsonResponse({"detail": "Could not update faculty with those values"}, status=409)
     return JsonResponse(_faculty_payload(row))
 
 
@@ -234,6 +251,23 @@ READ_MODELS = {
     "group-blocked-slots": GroupBlockedSlot,
     "session-locks": SessionLock,
 }
+
+BULK_DELETE_MODELS = {
+    "schools": School,
+    "courses": Course,
+    "groups": AcademicGroup,
+    "subjects": Subject,
+    "faculty": Faculty,
+    "rooms": Room,
+    "assignments": TeachingAssignment,
+}
+
+
+class BulkDeleteOptions(BaseModel):
+    model_config = ConfigDict(extra="forbid", strict=True)
+
+    ids: list[Annotated[int, Field(gt=0, le=2147483647)]] = Field(min_length=1)
+    confirm: bool
 
 
 @csrf_exempt
@@ -441,11 +475,10 @@ def _validate_resource(model, values, user, row=None):
                 return _foreign_key_error("room available to the course's school")
     elif model is Unavailability:
         resource_model = {"FACULTY": Faculty, "ROOM": Room}.get(value("resource_type"))
-        resource = (
-            resource_model.objects.filter(pk=value("resource_id")).first()
-            if resource_model
-            else None
-        )
+        if resource_model is None:
+            return _foreign_key_error("faculty member or room")
+        resources = resource_model.objects.select_for_update()
+        resource = resources.filter(pk=value("resource_id")).first()
         if resource is None:
             return _foreign_key_error("faculty or room resource")
         return valid_school(resource.school_id, "Resource")
@@ -476,10 +509,11 @@ def resource_list(request, resource: str):
         return JsonResponse({"detail": "Method not allowed"}, status=405)
     data = _normalize_data(model, _body(request))
     try:
-        if error := _validate_resource(model, data, user):
-            return error
-        now = datetime.now(UTC)
-        row = model.objects.create(**data, created_at=now, updated_at=now)
+        with transaction.atomic():
+            if error := _validate_resource(model, data, user):
+                return error
+            now = datetime.now(UTC)
+            row = model.objects.create(**data, created_at=now, updated_at=now)
     except TypeError, ValueError, IntegrityError:
         return JsonResponse(
             {"detail": f"Could not create {resource} with those values"}, status=409
@@ -550,6 +584,102 @@ def group_students(request, group_id: int):
     return JsonResponse({"student_codes": codes})
 
 
+def _delete_rooms(user, ids: set[int]):
+    if user.role != "ADMIN":
+        return JsonResponse(
+            {"detail": "Administrator access is required to delete rooms"}, status=403
+        )
+    try:
+        with transaction.atomic():
+            lock_scheduling_data()
+            rooms = room_scope_queryset(Room.objects.all(), user).filter(id__in=ids)
+            locked = {room.id: room for room in rooms.order_by("id").select_for_update()}
+            if locked.keys() != ids:
+                return _not_found("Room" if len(ids) == 1 else "Selected room")
+            if user.school_id is not None and any(
+                room.school_id != user.school_id for room in locked.values()
+            ):
+                return _outside_scope("Room ownership")
+
+            allocated = RoomAllocation.objects.filter(room_id__in=ids).values_list(
+                "room_id", flat=True
+            ).first()
+            if allocated is not None:
+                return JsonResponse(
+                    {"detail": f"Remove school allocations for room {locked[allocated].code}"},
+                    status=409,
+                )
+            locked_room = SessionLock.objects.filter(room_id__in=ids).values_list(
+                "room_id", flat=True
+            ).first()
+            if locked_room is not None:
+                return JsonResponse(
+                    {"detail": f"Remove session locks for room {locked[locked_room].code}"},
+                    status=409,
+                )
+
+            rooms.delete()
+            Unavailability.objects.filter(resource_type="ROOM", resource_id__in=ids).delete()
+    except IntegrityError:
+        return JsonResponse({"detail": "Room is still in use"}, status=409)
+    return JsonResponse({}, status=204)
+
+
+@csrf_exempt
+def bulk_delete(request, resource: str):
+    user, error = _staff(request)
+    if error:
+        return error
+    if request.method != "POST":
+        return JsonResponse({"detail": "Method not allowed"}, status=405)
+    model = BULK_DELETE_MODELS.get(resource)
+    if model is None:
+        return _not_found("Record type")
+    try:
+        options = BulkDeleteOptions.model_validate_json(request.body)
+    except ValidationError:
+        return JsonResponse({"detail": "Select records and confirm deletion"}, status=422)
+    if not options.confirm:
+        return JsonResponse({"detail": "Select records and confirm deletion"}, status=422)
+
+    ids = set(options.ids)
+    if model is Room:
+        return _delete_rooms(user, ids)
+    school_ids = user_school_ids(user)
+    if model is School:
+        if school_ids is not None:
+            return _outside_scope("School management")
+        try:
+            cleanup_scheduling_data(CleanupOptions(mode="schools", ids=list(ids), confirm=True))
+        except CleanupError as exc:
+            return JsonResponse({"detail": str(exc)}, status=409)
+        except IntegrityError:
+            return JsonResponse({"detail": "A selected school is still in use"}, status=409)
+        return JsonResponse({}, status=204)
+
+    try:
+        with transaction.atomic():
+            lock_scheduling_data()
+            visible = (
+                scope_queryset(Faculty.objects.all(), user)
+                if model is Faculty else _resource_rows(model, user)
+            )
+            selected = visible.filter(id__in=ids)
+            rows = list(selected.order_by("id").select_for_update())
+            if len(rows) != len(ids):
+                return _not_found("Selected record")
+            if model is Subject and school_ids is not None and any(
+                row.school_id not in school_ids for row in rows
+            ):
+                return _outside_scope("Subject management")
+            selected.delete()
+            if model is Faculty:
+                Unavailability.objects.filter(resource_type="FACULTY", resource_id__in=ids).delete()
+    except IntegrityError:
+        return JsonResponse({"detail": "A selected record is still in use"}, status=409)
+    return JsonResponse({}, status=204)
+
+
 @csrf_exempt
 def resource_detail(request, resource: str, row_id: int):
     user, error = _staff(request)
@@ -558,6 +688,8 @@ def resource_detail(request, resource: str, row_id: int):
     model = READ_MODELS.get(resource)
     if model is None:
         return JsonResponse({"detail": "Resource not found"}, status=404)
+    if model is Room and request.method == "DELETE":
+        return _delete_rooms(user, {row_id})
     row = _resource_rows(model, user).filter(id=row_id).first()
     if row is None:
         return _not_found(resource)
@@ -578,12 +710,13 @@ def resource_detail(request, resource: str, row_id: int):
         return JsonResponse({"detail": "Method not allowed"}, status=405)
     values = _normalize_data(model, _body(request))
     try:
-        if error := _validate_resource(model, values, user, row):
-            return error
-        values["updated_at"] = datetime.now(UTC)
-        for key, value in values.items():
-            setattr(row, key, value)
-        row.save(update_fields=values.keys())
+        with transaction.atomic():
+            if error := _validate_resource(model, values, user, row):
+                return error
+            values["updated_at"] = datetime.now(UTC)
+            for key, value in values.items():
+                setattr(row, key, value)
+            row.save(update_fields=values.keys())
     except TypeError, ValueError, IntegrityError:
         return JsonResponse(
             {"detail": f"Could not update {resource} with those values"}, status=409

@@ -1,0 +1,136 @@
+{% extends 'portal/layout.html.twig' %}
+{% import 'portal/icons.html.twig' as icons %}
+
+{% block content_title %}Imports{% endblock %}
+
+{% block main %}
+    <nav class="portal-tabs" aria-label="Import tools">
+        <a href="{{ path('admin_imports') }}"{% if tab == 'workbook' %} aria-current="page"{% endif %}>Workbooks</a>
+        <a href="{{ path('admin_imports', {tab: 'seeder'}) }}"{% if tab == 'seeder' %} aria-current="page"{% endif %}>Sample data seeder</a>
+    </nav>
+
+    {% if error %}
+        <div class="portal-alert {{ error_kind == 'warning' ? 'portal-alert-warning' : 'portal-alert-danger' }}" role="alert" data-toast-kind="{{ error_kind }}" data-toast-message="{{ error }}">{{ error }}</div>
+    {% endif %}
+    {% if result and not result.ok %}
+        <section class="portal-import-issues" aria-labelledby="import-issues-heading" data-toast-kind="error" data-toast-message="Review the validation issues before trying again.">
+            <h2 id="import-issues-heading">Validation issues <span class="portal-status">{{ result.issues|length }}</span></h2>
+            <div class="portal-table-scroll" tabindex="0" role="region" aria-label="Import validation issues">
+                <table class="portal-table portal-table-banded">
+                    <thead><tr><th scope="col">Source</th><th scope="col">Row</th><th scope="col">Field</th><th scope="col">Issue</th></tr></thead>
+                    <tbody>
+                        {% for issue in result.issues %}
+                            <tr><th scope="row">{{ issue.sheet }}</th><td>{{ issue.row ?? '—' }}</td><td>{{ issue.column ?? '—' }}</td><td>{{ issue.message }}</td></tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+        </section>
+    {% endif %}
+    {% if report %}
+        {% set report_labels = {StudentMemberships: 'Student memberships', RoomAllocations: 'Room allocations', GroupBlockedSlots: 'Group blocked slots', SessionLocks: 'Session locks'} %}
+        <section class="portal-alert portal-import-report" aria-labelledby="import-report-heading">
+            <h2 id="import-report-heading">{{ tab == 'seeder' ? 'Sample dataset added' : 'Workbook imported' }}</h2>
+            <dl class="portal-run-facts">
+                {% for name, count in report %}
+                    {% if count %}
+                        <div><dt>{{ report_labels[name]|default(name) }}</dt><dd>{{ count|number_format }}</dd></div>
+                    {% endif %}
+                {% endfor %}
+            </dl>
+        </section>
+    {% endif %}
+
+    {% if tab == 'seeder' %}
+        <div class="portal-import-layout">
+            <section class="portal-panel portal-import-panel" aria-labelledby="seed-heading">
+                <h2 id="seed-heading">Generate sample data</h2>
+                <p>Add fictional scheduling records under a dataset prefix you choose.</p>
+                <form method="post" action="{{ path('admin_imports', {tab: 'seeder'}) }}">
+                    <input type="hidden" name="_token" value="{{ csrf_token('seeder') }}">
+                    <div class="portal-import-seed-fields">
+                        {% for name, field in seed_fields %}
+                            <div class="portal-import-seed-field">
+                                <label class="portal-label" for="seed-{{ name }}">{{ field.title }}</label>
+                                <input class="portal-input" id="seed-{{ name }}" name="{{ name }}" value="{{ seed_values[name] }}" required
+                                    {% if field.type == 'integer' %}type="number" min="{{ field.minimum }}" max="{{ field.maximum }}" step="1"
+                                    {% else %}type="text" pattern="{{ field.pattern }}" maxlength="{{ field.maxLength }}" spellcheck="false" autocomplete="off"{% endif %}
+                                    {% if field.description is defined or field.type == 'integer' %}aria-describedby="seed-{{ name }}-hint"{% endif %}>
+                                {% if field.description is defined or field.type == 'integer' %}
+                                    <p class="portal-help" id="seed-{{ name }}-hint">{% if field.type == 'integer' %}{{ field.minimum }}–{{ field.maximum }}.{% endif %}{% if field.description is defined %} {{ field.description }}{% endif %}</p>
+                                {% endif %}
+                            </div>
+                        {% endfor %}
+                    </div>
+                    <button class="portal-button portal-button-primary" type="submit">Run seeder</button>
+                </form>
+            </section>
+            <aside class="portal-panel portal-import-panel" aria-labelledby="seed-records-heading">
+                <h2 id="seed-records-heading">Generated records</h2>
+                <ul class="portal-import-notes">
+                    <li>Each school gets a classroom, lecture hall, computer lab, and special lab.</li>
+                    <li>The mix includes lectures, labs, tutorials, and in-person, online, and flexible delivery. Four subjects give one school the full mix of faculty designations and time preferences.</li>
+                    <li>Students enroll in batches for lab sessions and attend their parent group for lectures and tutorials. Larger workloads are split between instructors.</li>
+                    <li>Multiple schools share room inventory through allocations. Use a fresh prefix for each dataset.</li>
+                </ul>
+            </aside>
+        </div>
+    {% else %}
+        <div class="portal-import-layout">
+            <section class="portal-panel portal-import-panel" aria-labelledby="workbook-import-heading">
+                <h2 id="workbook-import-heading">{{ icons.icon('workbook') }} Import scheduling data</h2>
+                <p>Upload an Excel workbook up to 20 MB. Validation lists issues by sheet, row, and field before any records are changed.</p>
+                <div class="portal-alert portal-alert-warning">
+                    A successful upload replaces scheduling data. Include schools with existing login accounts using their current school codes.
+                </div>
+                {% embed 'portal/confirmation_dialog.html.twig' with {
+                    dialog_id: 'import-workbook',
+                    title: 'Import workbook',
+                    trigger_variant: 'primary',
+                    description: 'A successful import replaces the current scheduling data and preserves login accounts.',
+                    confirmation: 'Replace the current scheduling data with this workbook',
+                    action: path('admin_imports'),
+                    multipart: true
+                } %}
+                    {% block fields %}
+                        <input type="hidden" name="_token" value="{{ csrf_token('workbook') }}">
+                        <div class="portal-dialog-field">
+                            <label class="portal-label" for="workbook">Scheduling workbook (.xlsx)</label>
+                            <input class="portal-input" id="workbook" name="workbook" type="file" accept=".xlsx" required>
+                        </div>
+                    {% endblock %}
+                {% endembed %}
+            </section>
+            <aside class="portal-panel portal-import-panel" aria-labelledby="workbook-sheets-heading">
+                <h2 id="workbook-sheets-heading">Workbook sheets</h2>
+                <dl class="portal-import-sheet-list">
+                    <div><dt>Required</dt><dd>Schools, Courses, Faculty, Rooms, Subjects, Groups, and Assignments.</dd></div>
+                    <div><dt>Optional</dt><dd>Student memberships, room allocations, unavailability, group blocked slots, and session locks.</dd></div>
+                </dl>
+                <p>Link records using the codes shown in the workbook’s Instructions sheet.</p>
+            </aside>
+        </div>
+        <div class="portal-import-downloads" aria-label="Workbook downloads" role="group">
+            {% for file, download in {
+                template: {title: 'Blank template', description: 'Start with the current workbook structure and column instructions.', action: 'Download template'},
+                sample: {title: 'Sample workbook', description: 'Explore a filled workbook with fictional schools, groups, and assignments.', action: 'Download sample'},
+                export: {title: 'Workbook export', description: 'Save an Excel copy of the records currently in the system.', action: 'Export workbook'}
+            } %}
+                <section class="portal-panel portal-import-panel">
+                    <h2>{{ download.title }}</h2>
+                    <p>{{ download.description }}</p>
+                    <a class="portal-button portal-button-secondary" href="{{ path('admin_import_file', file == 'template' ? {file, blank: true} : {file}) }}">{{ download.action }}</a>
+                </section>
+            {% endfor %}
+        </div>
+    {% endif %}
+
+    <section class="portal-panel portal-import-panel portal-import-overview" aria-labelledby="import-overview-heading">
+        <h2 id="import-overview-heading">Current scheduling data</h2>
+        <dl class="portal-import-counts">
+            {% for key, label in {schools: 'Schools', courses: 'Courses', academic_groups: 'Groups', students: 'Students', faculty: 'Faculty', rooms: 'Rooms', subjects: 'Subjects', teaching_assignments: 'Teaching assignments'} %}
+                <div><dt>{{ label }}</dt><dd>{{ summary[key]|number_format }}</dd></div>
+            {% endfor %}
+        </dl>
+    </section>
+{% endblock %}

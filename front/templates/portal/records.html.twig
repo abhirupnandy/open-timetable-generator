@@ -1,0 +1,158 @@
+{% extends 'portal/layout.html.twig' %}
+{% import 'portal/sortable_table.html.twig' as table %}
+{% import 'portal/icons.html.twig' as icons %}
+
+{% block content_title %}{{ label }}{% endblock %}
+{% block page_actions %}
+    {% if is_granted('PORTAL_GLOBAL_ADMIN') %}
+        <a class="portal-button portal-button-secondary" href="{{ path('admin_record_cleanup') }}">Cleanup</a>
+    {% endif %}
+    {% if can_create %}
+        <a class="portal-button portal-button-primary" href="{{ path('admin_record_new', {resource, q, sort, direction, page}) }}" data-record-open="Add {{ singular }}">
+            {{ icons.icon('plus', 'tw:size-4') }} Add {{ singular }}
+        </a>
+    {% endif %}
+{% endblock %}
+
+{% block main %}
+    {% set can_delete_rooms = resource == 'rooms' and is_granted('PORTAL_ROOM_DELETE') %}
+    {% set show_actions = can_create or can_delete_rooms %}
+    {% set deletable_ids = rows|filter(row => resource == 'rooms' ? (can_delete_rooms and is_granted('PORTAL_ROOM_DELETE', row)) : is_granted('PORTAL_RECORD_WRITE', {resource, row}))|map(row => row.id) %}
+    <div class="portal-toolbar">
+        <nav class="portal-segments" aria-label="School records">
+            {% for key, section in resources %}
+                <a href="{{ path('admin_records', {resource: key}) }}" {% if key == resource %}aria-current="page"{% endif %}>{{ section[0] }}</a>
+            {% endfor %}
+        </nav>
+        <form class="portal-inline-form">
+            {% if sort %}
+                <input type="hidden" name="sort" value="{{ sort }}">
+                <input type="hidden" name="direction" value="{{ direction }}">
+            {% endif %}
+            <label class="tw:sr-only" for="search">Search {{ label|lower }}</label>
+            <input class="portal-input" id="search" type="search" name="q" value="{{ q }}" placeholder="Search {{ label|lower }}">
+            <button class="portal-button portal-button-secondary">Search</button>
+        </form>
+    </div>
+    {% if deletable_ids %}
+        {% set bulk_descriptions = {
+            schools: 'School deletion also removes dependent scheduling records and school-scoped login accounts. Rooms stay in inventory as unassigned rooms.',
+            groups: 'Deleting a group removes its descendant batches and their assignments. Student records are removed when their last group is deleted.',
+            courses: 'Deleting a course removes its groups, batches, and dependent assignments.',
+            subjects: 'Deleting a subject also removes its teaching assignments.',
+            faculty: 'Deleting a faculty record removes its teaching assignments and unavailability entries.',
+            assignments: 'Deleting a teaching assignment also removes its session locks.',
+            rooms: 'Deleting a room also removes its unavailability entries. Release school allocations and session locks before deleting.'
+        } %}
+        <div class="portal-record-bulk" data-record-bulk>
+            {% embed 'portal/confirmation_dialog.html.twig' with {
+                dialog_id: 'record-bulk-delete',
+                form_id: 'record-bulk-form',
+                title: 'Delete selected records',
+                trigger_label: 'Delete selected',
+                description: bulk_descriptions[resource],
+                confirmation: 'Permanently delete the selected records',
+                preserve_selection: true,
+                action: path('admin_record_bulk_delete', {resource, q, sort, direction, page})
+            } %}
+                {% block fields %}
+                    <input type="hidden" name="_token" value="{{ csrf_token('bulk-delete-' ~ resource) }}">
+                    <ul class="portal-record-bulk-list" aria-label="Selected records" data-record-bulk-list hidden></ul>
+                {% endblock %}
+            {% endembed %}
+            <span class="portal-muted" aria-live="polite" data-record-bulk-count hidden></span>
+        </div>
+    {% endif %}
+    <div class="portal-table-scroll" tabindex="0" role="region" aria-label="{{ label }}">
+        <table class="portal-table portal-table-banded">
+            <thead><tr>
+                {% if deletable_ids %}
+                    <th scope="col" class="portal-record-select">
+                        <span class="tw:sr-only">Selection</span>
+                        <input class="portal-checkbox" type="checkbox" aria-label="Select all deletable records on this page" data-record-select-all hidden>
+                    </th>
+                {% endif %}
+                {% for column in columns %}
+                    {% set current = sort == column ? (direction == 'asc' ? 'ascending' : 'descending') : null %}
+                    {% set next = current == 'ascending' ? 'desc' : 'asc' %}
+                    {{ table.link(column|replace({'_': ' '})|capitalize, path('admin_records', {resource, q, sort: column, direction: next}), current) }}
+                {% endfor %}
+                {% if show_actions %}<th scope="col"><span class="tw:sr-only">Actions</span></th>{% endif %}
+            </tr></thead>
+            <tbody>
+            {% for row in rows %}
+                <tr>
+                    {% if deletable_ids %}
+                        <td class="portal-record-select">
+                            {% if row.id in deletable_ids %}
+                                {% set name = row.name ?? (row.subject_name ~ ' for ' ~ row.academic_group_name) %}
+                                {% set code = row.code ?? row.employee_id ?? null %}
+                                {% set selection_label = name ~ (code ? ' (' ~ code ~ ')' : '') %}
+                                <input class="portal-checkbox" type="checkbox" name="ids[]" value="{{ row.id }}" form="record-bulk-form" aria-label="Select {{ selection_label }}" data-record-select="{{ selection_label }}"{% if row.id in bulk_selection %} checked{% endif %}>
+                            {% endif %}
+                        </td>
+                    {% endif %}
+                    {% for column in columns %}
+                        <td>
+                            {% if column == 'is_active' %}
+                                <span class="portal-account-state" data-state="{{ row.is_active ? 'active' : 'inactive' }}">{{ row.is_active ? 'Active' : 'Inactive' }}</span>
+                            {% elseif column == 'school_name' and resource == 'subjects' and row.school_id is null %}
+                                Shared
+                            {% elseif column == 'school_name' and resource == 'rooms' and row.school_id is null %}
+                                Unassigned
+                            {% else %}
+                                {{ row[column] ?? '—' }}
+                            {% endif %}
+                        </td>
+                    {% endfor %}
+                    {% if show_actions %}
+                        <td class="tw:text-right">
+                            <div class="portal-record-actions">
+                                {% if is_granted('PORTAL_RECORD_WRITE', {resource, row}) %}
+                                    <a class="portal-button portal-button-secondary portal-button-sm" href="{{ path('admin_record_edit', {resource, id: row.id, q, sort, direction, page}) }}" data-record-open="Edit {{ singular }}" aria-label="Edit {{ row.name ?? (row.subject_name ~ ' for ' ~ row.academic_group_name) }}">
+                                        {{ icons.icon('edit', 'tw:size-3.5') }} Edit
+                                    </a>
+                                {% endif %}
+                                {% if can_delete_rooms and is_granted('PORTAL_ROOM_DELETE', row) %}
+                                    {% embed 'portal/confirmation_dialog.html.twig' with {
+                                        dialog_id: 'delete-room-' ~ row.id,
+                                        title: 'Delete room',
+                                        trigger_label: 'Delete',
+                                        trigger_aria_label: 'Delete room ' ~ row.code,
+                                        description: 'Permanently delete ' ~ row.name ~ ' (' ~ row.code ~ ') and its unavailability entries.',
+                                        confirmation: 'Confirm permanent room deletion',
+                                        action: path('admin_room_delete', {id: row.id, q, sort, direction, page}),
+                                        room_id: row.id
+                                    } %}
+                                        {% block fields %}
+                                            <input type="hidden" name="_token" value="{{ csrf_token('delete-room-' ~ room_id) }}">
+                                        {% endblock %}
+                                    {% endembed %}
+                                {% endif %}
+                            </div>
+                        </td>
+                    {% endif %}
+                </tr>
+            {% else %}
+                <tr><td colspan="{{ columns|length + (show_actions ? 1 : 0) + (deletable_ids ? 1 : 0) }}">No records match.</td></tr>
+            {% endfor %}
+            </tbody>
+        </table>
+    </div>
+    {% if pages > 1 %}
+        <nav class="portal-toolbar portal-table-pagination" aria-label="Record pages">
+            {% if page > 1 %}<a class="portal-button portal-button-secondary portal-button-sm" href="{{ path('admin_records', {resource, q, sort, direction, page: page - 1}) }}">Previous</a>{% endif %}
+            <span>Page {{ page }} of {{ pages }}</span>
+            {% if page < pages %}<a class="portal-button portal-button-secondary portal-button-sm" href="{{ path('admin_records', {resource, q, sort, direction, page: page + 1}) }}">Next</a>{% endif %}
+        </nav>
+    {% endif %}
+    {% if can_create %}
+        <dialog class="portal-dialog portal-record-dialog" aria-labelledby="record-editor-heading" data-record-dialog>
+            <div data-record-content></div>
+        </dialog>
+        <script src="{{ asset('record-editor.js') }}" defer></script>
+    {% endif %}
+    {% if deletable_ids %}
+        <script src="{{ asset('record-bulk.js') }}" defer></script>
+    {% endif %}
+{% endblock %}

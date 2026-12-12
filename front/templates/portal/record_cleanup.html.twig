@@ -1,0 +1,72 @@
+{% extends 'portal/layout.html.twig' %}
+
+{% block content_title %}School records cleanup{% endblock %}
+{% block page_actions %}
+    <a class="portal-button portal-button-secondary" href="{{ path('admin_records', {resource: 'schools'}) }}">Back to school records</a>
+{% endblock %}
+
+{% block main %}
+    {% if error %}
+        <p class="portal-alert portal-alert-danger" role="alert" data-toast-kind="error" data-toast-message="{{ error }}">{{ error }}</p>
+    {% endif %}
+    {% if report %}
+        <section class="portal-alert portal-import-report" aria-labelledby="cleanup-result">
+            <h2 id="cleanup-result">Cleanup complete</h2>
+            <dl class="portal-run-facts">
+                {% for name, count in report.removed %}
+                    {% if count %}
+                        <div><dt>{{ name|replace({'_': ' '})|capitalize }} removed</dt><dd>{{ count|number_format }}</dd></div>
+                    {% endif %}
+                {% endfor %}
+                <div><dt>Rooms retained</dt><dd>{{ report.rooms_retained|number_format }}</dd></div>
+            </dl>
+        </section>
+    {% endif %}
+
+    <div class="portal-toolbar">
+        <a class="portal-button portal-button-secondary" href="{{ path('admin_import_file', {file: 'export'}) }}">Export current data</a>
+    </div>
+    <div class="portal-cleanup-options">
+        {% set operations = {
+            batches: {title: 'Clear selected batches', rows: batches, detail: 'Deletes the selected batches, their descendants, and dependent assignments. Student records are removed when their last group is deleted.'},
+            schools: {title: 'Delete selected schools', rows: schools, detail: 'Deletes the selected schools, their scoped login accounts, and dependent scheduling records. Their rooms stay in inventory as unassigned rooms.'},
+            all: {title: 'Clear all scheduling data', detail: 'Deletes every school, school-scoped login account, and scheduling record across the institution. Rooms stay in inventory as unassigned rooms. The published timetable is unpublished and run history is retained.'}
+        } %}
+        {% for key, operation in operations %}
+            <section class="portal-panel portal-import-panel">
+                <h2>{{ operation.title }}</h2>
+                <p>{{ operation.detail }}</p>
+                {% if key == 'all' or operation.rows %}
+                    {% embed 'portal/confirmation_dialog.html.twig' with {
+                        dialog_id: 'cleanup-' ~ key,
+                        title: operation.title,
+                        description: operation.detail,
+                        confirmation: 'Permanently delete the records described above',
+                        action: path('admin_record_cleanup'),
+                        operation: operation, key: key, previous_mode: mode, previous_ids: ids
+                    } %}
+                        {% block fields %}
+                            <input type="hidden" name="_token" value="{{ csrf_token('school-record-cleanup') }}">
+                            <input type="hidden" name="mode" value="{{ key }}">
+                            {% if key != 'all' %}
+                                <fieldset class="portal-cleanup-picks">
+                                    <legend class="portal-label">{{ key == 'schools' ? 'Select schools' : 'Select batches' }}</legend>
+                                    <div class="portal-cleanup-list">
+                                        {% for row in operation.rows %}
+                                            <label class="portal-check">
+                                                <input class="portal-checkbox" type="checkbox" name="ids[]" value="{{ row.id }}"{% if previous_mode == key and row.id in previous_ids %} checked{% endif %}>
+                                                <span>{{ row.name }} ({{ row.code }}){% if row.course_name is defined %}<small>{{ row.course_name }}</small>{% endif %}</span>
+                                            </label>
+                                        {% endfor %}
+                                    </div>
+                                </fieldset>
+                            {% endif %}
+                        {% endblock %}
+                    {% endembed %}
+                {% else %}
+                    <p class="portal-help">No {{ key }} to select.</p>
+                {% endif %}
+            </section>
+        {% endfor %}
+    </div>
+{% endblock %}

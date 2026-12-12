@@ -1,0 +1,18 @@
+security:
+    providers:
+        timetable:
+            id: App\Security\AccountProvider
+    firewalls:
+        main:
+            lazy: true
+            provider: timetable
+            custom_authenticators:
+                - App\Security\LoginAuthenticator
+            login_throttling:
+                max_attempts: 5
+            logout:
+                path: app_logout
+                target: app_login
+                enable_csrf: true
+    access_control:
+        - { path: ^/admin, roles: IS_AUTHENTICATED_FULLY }
