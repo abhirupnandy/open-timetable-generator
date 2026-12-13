@@ -2,10 +2,11 @@
 
 namespace App\Controller;
 
-use App\Api\TimetableApi;
+use App\Timetable\TimetableService;
 use App\Form\SchoolRecordForm;
 use App\Security\Account;
 use App\Security\PortalVoter;
+use App\Timetable\RecordCleanup;
 use EasyCorp\Bundle\EasyAdminBundle\Attribute\AdminRoute;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
 use Symfony\Component\HttpFoundation\Request;
@@ -18,7 +19,7 @@ final class SchoolRecordController extends AbstractController
 {
     #[AdminRoute('/records-cleanup', 'record_cleanup', options: ['methods' => ['GET', 'POST']])]
     #[IsGranted(PortalVoter::GLOBAL_ADMIN)]
-    public function cleanup(Request $request, TimetableApi $api): Response
+    public function cleanup(Request $request, TimetableService $timetable, RecordCleanup $cleanup): Response
     {
         $error = null;
         $report = null;
@@ -34,9 +35,10 @@ final class SchoolRecordController extends AbstractController
                 $request->request->all('ids'),
             );
             try {
-                $report = $api->json('POST', '/data/cleanup', ['json' => [
+                $selection = [
                     'mode' => $mode, 'ids' => array_values($ids), 'confirm' => $request->request->getBoolean('confirm'),
-                ]]);
+                ];
+                $report = $cleanup->clear($selection);
                 $request->getSession()->set('school_records_cleanup_report', $report);
                 $this->addFlash('success', 'Scheduling data cleared.');
 
@@ -49,9 +51,9 @@ final class SchoolRecordController extends AbstractController
         }
 
         return $this->render('portal/record_cleanup.html.twig', [
-            'schools' => $api->json('GET', '/schools'),
+            'schools' => $timetable->read('/schools'),
             'batches' => array_values(array_filter(
-                $api->json('GET', '/groups'),
+                $timetable->read('/groups'),
                 static fn (array $row): bool => $row['group_type'] === 'BATCH',
             )),
             'error' => $error, 'report' => $report, 'mode' => $mode, 'ids' => $ids,
@@ -59,10 +61,10 @@ final class SchoolRecordController extends AbstractController
     }
 
     #[AdminRoute('/records/{resource}', 'records', options: ['methods' => ['GET']])]
-    public function records(string $resource, Request $request, TimetableApi $api): Response
+    public function records(string $resource, Request $request, TimetableService $timetable): Response
     {
         [$label, $columns, $singular] = SchoolRecordForm::TABLES[$resource] ?? throw $this->createNotFoundException();
-        $rows = $api->json('GET', '/'.$resource);
+        $rows = $timetable->read('/'.$resource);
         $query = trim($request->query->getString('q'));
         if ($query !== '') {
             $rows = array_values(array_filter($rows, static function (array $row) use ($columns, $query): bool {
@@ -104,7 +106,7 @@ final class SchoolRecordController extends AbstractController
     }
 
     #[AdminRoute('/records/{resource}/bulk-delete', 'record_bulk_delete', options: ['methods' => ['POST']])]
-    public function bulkDelete(string $resource, Request $request, TimetableApi $api): Response
+    public function bulkDelete(string $resource, Request $request, TimetableService $timetable): Response
     {
         if (!isset(SchoolRecordForm::TABLES[$resource])) {
             throw $this->createNotFoundException();
@@ -125,9 +127,7 @@ final class SchoolRecordController extends AbstractController
             $this->addFlash('warning', 'Select records and confirm deletion.');
         } else {
             try {
-                $api->json('POST', '/'.$resource.'/bulk-delete', [
-                    'json' => ['ids' => $ids, 'confirm' => true],
-                ]);
+                $timetable->deleteRecords($resource, $ids);
                 $this->addFlash('success', count($ids) === 1 ? '1 selected record deleted.' : count($ids).' selected records deleted.');
             } catch (HttpExceptionInterface $exception) {
                 $this->addFlash('error', $exception->getMessage());
@@ -142,19 +142,19 @@ final class SchoolRecordController extends AbstractController
         'methods' => ['POST'], 'requirements' => ['id' => '[0-9]+'],
     ])]
     #[IsGranted(PortalVoter::ROOM_DELETE)]
-    public function deleteRoom(int $id, Request $request, TimetableApi $api): Response
+    public function deleteRoom(int $id, Request $request, TimetableService $timetable): Response
     {
         if (!$this->isCsrfTokenValid('delete-room-'.$id, $request->request->getString('_token'))) {
             throw $this->createAccessDeniedException('The deletion form expired.');
         }
-        $room = $api->json('GET', '/rooms/'.$id);
+        $room = $timetable->read('/rooms/'.$id);
         $this->denyAccessUnlessGranted(PortalVoter::ROOM_DELETE, $room);
 
         if (!$request->request->getBoolean('confirm')) {
             $this->addFlash('warning', 'Confirm that you want to delete this room.');
         } else {
             try {
-                $api->json('DELETE', '/rooms/'.$id);
+                $timetable->deleteRecords('rooms', [$id]);
                 $this->addFlash('success', sprintf('Room %s deleted.', $room['code']));
             } catch (HttpExceptionInterface $exception) {
                 $this->addFlash('error', $exception->getMessage());
@@ -168,12 +168,12 @@ final class SchoolRecordController extends AbstractController
     #[AdminRoute('/records/{resource}/{id}/edit', 'record_edit', options: [
         'methods' => ['GET', 'POST'], 'requirements' => ['id' => '[0-9]+'],
     ])]
-    public function edit(string $resource, Request $request, TimetableApi $api, SchoolRecordForm $form, ?int $id = null): Response
+    public function edit(string $resource, Request $request, TimetableService $timetable, SchoolRecordForm $form, ?int $id = null): Response
     {
         [, , $singular] = SchoolRecordForm::TABLES[$resource] ?? throw $this->createNotFoundException();
         $this->denyAccessUnlessGranted(PortalVoter::RECORD_WRITE, ['resource' => $resource]);
         $apiPath = '/'.$resource.($id === null ? '' : '/'.$id);
-        $row = $id === null ? null : $api->json('GET', $apiPath);
+        $row = $id === null ? null : $timetable->read($apiPath);
         $this->denyAccessUnlessGranted(PortalVoter::RECORD_WRITE, ['resource' => $resource, 'row' => $row]);
 
         /** @var Account $account */
@@ -198,7 +198,7 @@ final class SchoolRecordController extends AbstractController
             [$values, $payload, $errors] = $form->submitted($fields, $request->request, $account->schoolId);
             if (!$errors) {
                 try {
-                    $api->json($id === null ? 'POST' : 'PATCH', $apiPath, ['json' => $payload]);
+                    $timetable->saveRecord($resource, $id, $payload);
                     $this->addFlash('success', ucfirst($singular).($id === null ? ' created.' : ' updated.'));
                     $location = $this->generateUrl('admin_records', $return);
 

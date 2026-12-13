@@ -13,19 +13,26 @@
     <div class="portal-panel">
         <form action="{{ path('admin_run_action', {action: 'start'}) }}" method="post" class="portal-panel-form">
             <input type="hidden" name="_token" value="{{ csrf_token('run-start-') }}">
+            {% if soai_sample_available %}
+                <label for="run-profile">Timetable settings</label>
+                <select class="portal-input" id="run-profile" name="profile">
+                    <option value="soai-sample">SoAI Semester 2 sample</option>
+                    <option value="saved">Saved settings</option>
+                </select>
+            {% endif %}
             <label for="run-seconds">Solver time limit (seconds)</label>
             <div class="portal-inline-form">
-                <input class="portal-input tw:max-w-28" id="run-seconds" type="number" name="seconds" min="0" max="604800" step="any" placeholder="{{ solver.max_time_seconds }}">
+                <input class="portal-input tw:max-w-28" id="run-seconds" type="number" name="seconds" min="0" max="604800" step="any" placeholder="{{ soai_sample_available ? 'Profile default' : solver.max_time_seconds }}">
                 <button type="submit" class="portal-button portal-button-primary" {{ running or not assignments ? 'disabled' }}>Start solver</button>
             </div>
         </form>
-        <p class="portal-muted">{{ assignments }} teaching assignments · {{ solver.workers }} solver workers</p>
+        <p class="portal-muted">{{ assignments }} teaching assignments{% if not soai_sample_available %} · {{ solver.workers }} solver workers{% endif %}</p>
         {% if hard_constraints %}
-            <details><summary>Active optional hard constraints</summary>
+            <details><summary>{{ soai_sample_available ? 'Optional hard constraints in saved settings' : 'Active optional hard constraints' }}</summary>
                 <ul class="tw:mt-2 tw:mb-0">{% for constraint in hard_constraints %}<li>{{ constraint|replace({'_': ' '})|capitalize }}</li>{% endfor %}</ul>
             </details>
         {% endif %}
     </div>
     <div class="portal-timetable-heading tw:mt-5"><h2>Recent runs</h2><a href="{{ path('admin_runs') }}">View run history</a></div>
-    {% include 'portal/run_table.html.twig' %}
+    {% include 'portal/run_table.html.twig' with {run_list_return: 'generate'} %}
 {% endblock %}

@@ -23,6 +23,29 @@ services:
     # add more service definitions when explicit configuration is needed
     # please note that last definitions always *replace* previous ones
 
-    App\Api\TimetableApi:
+    app.keycloak_http:
+        class: Symfony\Contracts\HttpClient\HttpClientInterface
+        factory: ['Symfony\Component\HttpClient\HttpClient', 'create']
+
+    App\Security\KeycloakClient:
         arguments:
-            $baseUrl: '%env(TIMETABLE_API_URL)%'
+            $http: '@app.keycloak_http'
+
+    app.keycloak_master:
+        class: App\Security\KeycloakClient
+        arguments:
+            $http: '@app.keycloak_http'
+            $issuer: '%env(KEYCLOAK_MASTER_ISSUER)%'
+            $clientId: '%env(KEYCLOAK_MASTER_CLIENT_ID)%'
+            $secret: '%env(KEYCLOAK_MASTER_CLIENT_SECRET)%'
+
+    App\Timetable\RunQueue:
+        arguments:
+            $projectRoot: '%kernel.project_dir%/..'
+            $outputDir: '%env(TIMETABLE_OUTPUT_DIR)%'
+            $python: '%env(TIMETABLE_PYTHON)%'
+            $databaseUrl: '%env(DATABASE_URL)%'
+
+    App\Timetable\SettingsStore:
+        arguments:
+            $projectRoot: '%kernel.project_dir%/..'

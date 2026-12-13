@@ -18,6 +18,20 @@
             </form>
         {% endif %}
     </div>
+    {% if is_granted('PORTAL_GLOBAL_ADMIN') and run.status != 'running' %}
+        {% embed 'portal/confirmation_dialog.html.twig' with {
+            dialog_id: 'delete-run',
+            title: 'Delete run',
+            description: 'This removes the run and its associated output files.',
+            confirmation: 'Permanently delete this run and its files',
+            action: path('admin_run_action', {action: 'delete'})
+        } %}
+            {% block fields %}
+                <input type="hidden" name="_token" value="{{ csrf_token('run-delete-' ~ run.id) }}">
+                <input type="hidden" name="id" value="{{ run.id }}">
+            {% endblock %}
+        {% endembed %}
+    {% endif %}
     {% if run.error %}<div class="portal-alert portal-alert-danger">{{ run.error }}</div>{% endif %}
     {% if run.status == 'running' %}
         <div class="portal-panel portal-toolbar" data-run-progress="{{ path('admin_run_status', {id: run.id}) }}">

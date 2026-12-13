@@ -15,6 +15,9 @@ wheels/
 !.env.example
 data/.secret_key
 data/backups/
+data/keycloak/
+config/timetable.json
+config/timetable.json.lock
 
 # Databases
 *.dump

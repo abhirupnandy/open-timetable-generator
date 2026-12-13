@@ -2,68 +2,76 @@
 
 namespace App\Controller;
 
-use App\Api\TimetableApi;
+use App\Timetable\TimetableService;
 use App\Security\Account;
 use App\Security\PortalVoter;
+use App\Timetable\RunQueue;
+use App\Timetable\SchedulingOverview;
+use App\Timetable\SettingsStore;
+use App\Timetable\TimetablePdf;
+use App\Timetable\WeekLayout;
 use EasyCorp\Bundle\EasyAdminBundle\Attribute\AdminRoute;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\HttpKernel\Exception\HttpExceptionInterface;
+use Symfony\Component\HttpKernel\Exception\UnprocessableEntityHttpException;
 use Symfony\Component\Security\Http\Attribute\IsGranted;
 
 final class TimetableController extends AbstractController
 {
     #[AdminRoute('/timetable', 'timetable', options: ['methods' => ['GET']])]
     #[IsGranted(PortalVoter::TIMETABLE)]
-    public function timetable(Request $request, TimetableApi $api): Response
+    public function timetable(Request $request, TimetableService $timetable): Response
     {
-        return $this->publishedTimetable($request, $api, schoolView: false);
+        return $this->publishedTimetable($request, $timetable, schoolView: false);
     }
 
     #[AdminRoute('/timetable/school', 'school_timetable', options: ['methods' => ['GET']])]
     #[IsGranted(PortalVoter::SCHOOL_TIMETABLE)]
-    public function schoolTimetable(Request $request, TimetableApi $api): Response
+    public function schoolTimetable(Request $request, TimetableService $timetable): Response
     {
-        return $this->publishedTimetable($request, $api, schoolView: true);
+        return $this->publishedTimetable($request, $timetable, schoolView: true);
     }
 
-    private function publishedTimetable(Request $request, TimetableApi $api, bool $schoolView): Response
+    private function publishedTimetable(Request $request, TimetableService $timetable, bool $schoolView): Response
     {
-        $published = $api->json('GET', '/timetable/runs', ['query' => ['published' => 'true']]);
-        $options = $schoolView ? ['query' => ['scope' => 'school-faculty']] : [];
-        $run = isset($published[0]) ? $api->json('GET', '/timetable/runs/'.$published[0]['id'], $options) : null;
+        $published = $timetable->read('/timetable/runs', ['published' => 'true']);
+        $options = $schoolView ? ['scope' => 'school-faculty'] : [];
+        $run = isset($published[0]) ? $timetable->read('/timetable/runs/'.$published[0]['id'], $options) : null;
 
         $schedule = $this->schedule($request, $run, $schoolView);
 
         return $this->render('portal/timetable.html.twig', [
             'run' => $run,
             'schedule' => $schedule,
-            'move_options' => $this->moveOptions($api, $run, $schedule),
+            'move_options' => $this->moveOptions($timetable, $run, $schedule),
             'school_view' => $schoolView,
         ]);
     }
 
     #[AdminRoute('/timetable/generate', 'generate', options: ['methods' => ['GET']])]
     #[IsGranted(PortalVoter::GLOBAL_ADMIN)]
-    public function generate(TimetableApi $api): Response
+    public function generate(TimetableService $timetable, SchedulingOverview $overview, SettingsStore $settings): Response
     {
-        $runs = $api->json('GET', '/timetable/runs');
+        $runs = $timetable->read('/timetable/runs');
         $running = array_find($runs, static fn (array $run): bool => $run['status'] === 'running');
-        $config = $api->json('GET', '/timetable/config');
+        $config = $settings->payload();
+        $summary = $overview->globalCounts();
 
         return $this->render('portal/generate.html.twig', [
             'runs' => array_slice($runs, 0, 5),
             'running' => $running,
-            'assignments' => $api->json('GET', '/data/summary')['teaching_assignments'],
-            'solver' => $config['config']['solver'],
-            'hard_constraints' => $config['enabled_optional_hard_constraints'],
+            'assignments' => $summary['teaching_assignments'],
+            'soai_sample_available' => $summary['soai_sample_available'] ?? false,
+            'solver' => $config->config->solver,
+            'hard_constraints' => $config->enabled_optional_hard_constraints,
         ]);
     }
 
     #[AdminRoute('/runs', 'runs', options: ['methods' => ['GET']])]
     #[IsGranted(PortalVoter::STAFF)]
-    public function runs(Request $request, TimetableApi $api): Response
+    public function runs(Request $request, TimetableService $timetable): Response
     {
         $filters = ['' => 'All runs', 'running' => 'Running', 'succeeded' => 'Succeeded', 'failed' => 'Failed'];
         $filter = $request->query->getString('status');
@@ -71,17 +79,48 @@ final class TimetableController extends AbstractController
         $query = $filter === '' ? [] : ['status_filter' => $filter];
 
         return $this->render('portal/runs.html.twig', [
-            'runs' => $api->json('GET', '/timetable/runs', ['query' => $query]),
+            'runs' => $timetable->read('/timetable/runs', $query),
             'filters' => $filters,
             'filter' => $filter,
         ]);
     }
 
+    #[AdminRoute('/runs/bulk-delete', 'runs_bulk_delete', options: ['methods' => ['POST']])]
+    #[IsGranted(PortalVoter::GLOBAL_ADMIN)]
+    public function bulkDeleteRuns(Request $request, TimetableService $timetable): Response
+    {
+        $form = $request->request;
+        if (!$this->isCsrfTokenValid('runs-bulk-delete', $form->getString('_token'))) {
+            throw $this->createAccessDeniedException('The deletion form expired.');
+        }
+        try {
+            if (!$form->getBoolean('confirm')) {
+                throw new UnprocessableEntityHttpException('Select timetable runs and confirm deletion.');
+            }
+            $result = $timetable->deleteRuns(array_values($form->all('ids')));
+            $deleted = $result['deleted'];
+            if ($result['cleanup_pending']) {
+                $this->addFlash('warning', 'Runs deleted, but some associated files could not be removed.');
+            } else {
+                $this->addFlash('success', $deleted === 1 ? 'Run and its files deleted.' : "$deleted runs and their files deleted.");
+            }
+        } catch (HttpExceptionInterface $error) {
+            $this->addFlash('danger', $error->getMessage());
+        }
+        if ($form->getString('return') === 'generate') {
+            return $this->redirectToRoute('admin_generate', status: Response::HTTP_SEE_OTHER);
+        }
+        $status = $form->getString('status');
+        $parameters = in_array($status, ['failed', 'succeeded', 'running'], true) ? ['status' => $status] : [];
+
+        return $this->redirectToRoute('admin_runs', $parameters, Response::HTTP_SEE_OTHER);
+    }
+
     #[AdminRoute('/runs/{id}', 'run', options: ['methods' => ['GET'], 'requirements' => ['id' => '[a-zA-Z0-9_-]+']])]
     #[IsGranted(PortalVoter::STAFF)]
-    public function run(string $id, Request $request, TimetableApi $api): Response
+    public function run(string $id, Request $request, TimetableService $timetable): Response
     {
-        $run = $api->json('GET', '/timetable/runs/'.$id);
+        $run = $timetable->read('/timetable/runs/'.$id);
         $panels = ['schedule' => 'Schedule', 'details' => 'Run details'];
         if ($run['status'] === 'succeeded' && $run['result']) {
             $panels += ['edit' => 'Move a session', 'exports' => 'Downloads'];
@@ -94,7 +133,7 @@ final class TimetableController extends AbstractController
         return $this->render('portal/run.html.twig', [
             'run' => $run,
             'schedule' => $schedule,
-            'move_options' => $panel === 'schedule' ? $this->moveOptions($api, $run, $schedule) : null,
+            'move_options' => $panel === 'schedule' ? $this->moveOptions($timetable, $run, $schedule) : null,
             'move_session' => $request->query->getString('session'),
             'move_filters' => $this->viewFilters($request->query->all()),
             'panels' => $panels,
@@ -104,9 +143,9 @@ final class TimetableController extends AbstractController
 
     #[AdminRoute('/runs/{id}/status', 'run_status', options: ['methods' => ['GET'], 'requirements' => ['id' => '[a-zA-Z0-9_-]+']])]
     #[IsGranted(PortalVoter::STAFF)]
-    public function status(string $id, TimetableApi $api): Response
+    public function status(string $id, TimetableService $timetable): Response
     {
-        $run = $api->json('GET', '/timetable/runs/'.$id);
+        $run = $timetable->read('/timetable/runs/'.$id);
 
         return $this->json(array_intersect_key($run, array_flip(['status', 'stage', 'elapsed_seconds', 'cancel_requested'])), headers: [
             'Cache-Control' => 'private, no-store',
@@ -117,7 +156,7 @@ final class TimetableController extends AbstractController
         'methods' => ['POST'], 'requirements' => ['id' => '[a-zA-Z0-9_-]+'],
     ])]
     #[IsGranted(PortalVoter::STAFF)]
-    public function moveSession(string $id, Request $request, TimetableApi $api): Response
+    public function moveSession(string $id, Request $request, TimetableService $timetable): Response
     {
         $form = $request->request;
         $json = $request->getPreferredFormat() === 'json';
@@ -131,7 +170,7 @@ final class TimetableController extends AbstractController
         $sessionId = $form->getString('session');
         $filters = $this->viewFilters($form->all());
         try {
-            $run = $api->json('GET', '/timetable/runs/'.$id);
+            $run = $timetable->read('/timetable/runs/'.$id);
             $entries = array_column($run['result']['entries'] ?? [], null, 'session_id');
             if (!isset($entries[$sessionId])) {
                 throw $this->createNotFoundException('Select a session from this run.');
@@ -141,7 +180,7 @@ final class TimetableController extends AbstractController
             if ($room === '' && !$online) {
                 $room = $entries[$sessionId]['room'] ?? '';
                 if ($room !== '') {
-                    $rooms = $api->json('GET', '/rooms');
+                    $rooms = $timetable->read('/rooms');
                     if (!in_array($room, array_column($rooms, 'code'), true)) {
                         $matches = array_values(array_filter($rooms, static fn (array $item): bool => $item['name'] === $room && $item['is_active']));
                         if (count($matches) === 1) {
@@ -151,13 +190,13 @@ final class TimetableController extends AbstractController
                 }
             }
 
-            $edited = $api->json('POST', "/timetable/runs/$id/edit", ['json' => ['edits' => [[
+            $edited = $timetable->editRun($id, [[
                 'session_id' => $sessionId,
                 'day' => $form->getString('day'),
                 'start_period' => $form->getInt('period'),
                 'room' => $online || $room === '' ? null : $room,
                 'faculty_code' => trim($form->getString('faculty')) ?: null,
-            ]]]]);
+            ]]);
             $valid = $edited['status'] === 'succeeded';
             $this->addFlash(
                 $valid ? 'success' : 'warning',
@@ -193,7 +232,7 @@ final class TimetableController extends AbstractController
         );
     }
 
-    private function moveOptions(TimetableApi $api, ?array $run, array $schedule): ?array
+    private function moveOptions(TimetableService $timetable, ?array $run, array $schedule): ?array
     {
         if (!$this->isGranted(PortalVoter::STAFF) || ($run['status'] ?? '') !== 'succeeded'
             || !$schedule['entries'] || !$schedule['days'] || !$schedule['periods']) {
@@ -203,7 +242,7 @@ final class TimetableController extends AbstractController
         $options = [];
         foreach (['rooms' => 'code', 'faculty' => 'employee_id'] as $resource => $code) {
             $options[$resource] = [];
-            foreach ($api->json('GET', '/'.$resource) as $row) {
+            foreach ($timetable->read('/'.$resource) as $row) {
                 if ($row['is_active']) {
                     $options[$resource][$row[$code]] = $row['name'];
                 }
@@ -218,8 +257,14 @@ final class TimetableController extends AbstractController
         'methods' => ['POST'], 'requirements' => ['action' => 'start|cancel|publish|unpublish|delete'],
     ])]
     #[IsGranted(PortalVoter::GLOBAL_ADMIN)]
-    public function changeRun(string $action, Request $request, TimetableApi $api): Response
-    {
+    public function changeRun(
+        string $action,
+        Request $request,
+        TimetableService $timetable,
+        RunQueue $queue,
+        SettingsStore $settings,
+        SchedulingOverview $overview,
+    ): Response {
         $id = $request->request->getString('id');
         if (!$this->isCsrfTokenValid('run-'.$action.'-'.$id, $request->request->getString('_token'))) {
             throw $this->createAccessDeniedException('The run form expired.');
@@ -230,12 +275,21 @@ final class TimetableController extends AbstractController
         try {
             if ($action === 'start') {
                 $seconds = $request->request->getString('seconds');
-                $started = $api->json('POST', '/timetable/runs', ['json' => [
-                    'max_time_seconds' => $seconds === '' ? null : $seconds,
-                ]]);
+                $profile = $request->request->getString('profile', 'saved');
+                if (!in_array($profile, ['saved', 'soai-sample'], true)) {
+                    throw new UnprocessableEntityHttpException('Unknown timetable profile.');
+                }
+                if ($profile === 'soai-sample' && !($overview->globalCounts()['soai_sample_available'] ?? false)) {
+                    throw new UnprocessableEntityHttpException('Import the SoAI-only sample to use this profile.');
+                }
+                $config = json_decode(json_encode($settings->payload($profile)->config, JSON_THROW_ON_ERROR), true, flags: JSON_THROW_ON_ERROR);
+                if ($seconds !== '') {
+                    $config['solver']['max_time_seconds'] = $seconds;
+                }
+                $runId = $queue->enqueue($config);
                 $this->addFlash('success', 'Timetable generation started.');
 
-                return $this->redirectToRoute('admin_run', ['id' => $started['id']]);
+                return $this->redirectToRoute('admin_run', ['id' => $runId]);
             }
             if ($action === 'delete') {
                 if (!$request->request->getBoolean('confirm')) {
@@ -243,12 +297,20 @@ final class TimetableController extends AbstractController
 
                     return $this->redirectToRoute('admin_run', ['id' => $id, 'panel' => 'details']);
                 }
-                $api->json('DELETE', "/timetable/runs/$id");
-                $this->addFlash('success', 'Run deleted.');
+                $removed = $timetable->deleteRuns([$id]);
+                $this->addFlash($removed['cleanup_pending'] ? 'warning' : 'success',
+                    $removed['cleanup_pending'] ? 'Run deleted. Some files are pending cleanup.' : 'Run deleted.');
 
                 return $this->redirectToRoute('admin_runs');
             }
-            $api->json('POST', "/timetable/runs/$id/$action");
+            $handled = match ($action) {
+                'cancel' => $queue->cancelIfOwned($id),
+                'publish', 'unpublish' => $queue->publishIfOwned($id, $action === 'publish'),
+                default => false,
+            };
+            if (!$handled) {
+                throw $this->createNotFoundException('Run not found.');
+            }
             match ($action) {
                 'cancel' => $this->addFlash('warning', 'Cancellation requested.'),
                 'publish' => $this->addFlash('success', 'Timetable published.'),
@@ -266,7 +328,7 @@ final class TimetableController extends AbstractController
         'requirements' => ['id' => '[a-zA-Z0-9_-]+', 'file' => '[a-zA-Z0-9_.-]+'],
     ])]
     #[IsGranted(PortalVoter::TIMETABLE)]
-    public function download(string $id, string $file, Request $request, TimetableApi $api): Response
+    public function download(string $id, string $file, Request $request, TimetableService $timetable, TimetablePdf $pdf): Response
     {
         if ($file === 'timetable.pdf') {
             /** @var Account $account */
@@ -292,13 +354,13 @@ final class TimetableController extends AbstractController
                 $query['school'] = $school;
             }
 
-            return $api->download("/timetable/runs/$id/pdf", $query);
+            return $pdf->download($id, $query) ?? throw $this->createNotFoundException('Timetable PDF unavailable.');
         }
         if (!str_ends_with($file, '.xlsx') && !str_ends_with($file, '.csv') && !str_ends_with($file, '.json')) {
             throw $this->createNotFoundException();
         }
 
-        return $api->download("/timetable/runs/$id/files/$file");
+        return $timetable->download($id, $file);
     }
 
     private function schedule(Request $request, ?array $run, bool $schoolView = false): array
@@ -317,7 +379,7 @@ final class TimetableController extends AbstractController
         natcasesort($schools);
         $school = $request->query->getString('school');
         $school = in_array($school, $schools, true) ? $school : '';
-        $relatedGroups = $entity === '' || $mode !== 'group' ? [] : $this->relatedGroups($entity, $parents);
+        $relatedGroups = $entity === '' || $mode !== 'group' ? [] : WeekLayout::relatedGroups($entity, $parents);
         $options = [];
         $entriesByDay = [];
         foreach ($allEntries as $entry) {
@@ -352,7 +414,7 @@ final class TimetableController extends AbstractController
                 }
             } else {
                 foreach (array_keys($options) as $code) {
-                    foreach ($this->ancestors((string) $code, $parents) as $group => $_) {
+                    foreach (WeekLayout::ancestors((string) $code, $parents) as $group => $_) {
                         $options[$group] ??= $group;
                     }
                 }
@@ -406,18 +468,10 @@ final class TimetableController extends AbstractController
 
         $days = [];
         foreach ($entriesByDay as $day => $entries) {
-            $laneEnds = [];
-            foreach ($entries as $entry) {
-                $start = $periodColumns[$entry['start_period']] ?? null;
-                if ($start === null) {
-                    continue;
-                }
+            $started = array_filter($entries, static fn (array $entry) => isset($periodColumns[$entry['start_period']]));
+            foreach (WeekLayout::placements($started) as [$lane, $entry]) {
+                $start = $periodColumns[$entry['start_period']];
                 $end = $periodColumns[$entry['end_period']] ?? $start;
-                $lane = 0;
-                while (($laneEnds[$lane] ?? 0) >= $start) {
-                    ++$lane;
-                }
-                $laneEnds[$lane] = $end;
                 $days[$day][] = [
                     'entry' => $entry,
                     'start' => $start,
@@ -428,28 +482,5 @@ final class TimetableController extends AbstractController
         }
 
         return ['columns' => $columns, 'days' => $days, 'blocks' => $blocks];
-    }
-
-    private function relatedGroups(string $entity, array $parents): array
-    {
-        $related = $this->ancestors($entity, $parents);
-        foreach ($parents as $code => $parent) {
-            if (isset($this->ancestors((string) $code, $parents)[$entity])) {
-                $related[$code] = true;
-            }
-        }
-
-        return $related;
-    }
-
-    private function ancestors(string $code, array $parents): array
-    {
-        $ancestors = [];
-        while ($code !== null && !isset($ancestors[$code])) {
-            $ancestors[$code] = true;
-            $code = $parents[$code] ?? null;
-        }
-
-        return $ancestors;
     }
 }

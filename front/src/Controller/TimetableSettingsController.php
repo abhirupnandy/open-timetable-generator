@@ -2,9 +2,10 @@
 
 namespace App\Controller;
 
-use App\Api\TimetableApi;
+use App\Timetable\TimetableService;
 use App\Form\TimetableSettings;
 use App\Security\PortalVoter;
+use App\Timetable\SettingsStore;
 use EasyCorp\Bundle\EasyAdminBundle\Attribute\AdminRoute;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
 use Symfony\Component\HttpFoundation\Request;
@@ -25,9 +26,9 @@ final class TimetableSettingsController extends AbstractController
     ];
 
     #[AdminRoute('/timetable/availability', 'room_availability', options: ['methods' => ['GET']])]
-    public function rooms(Request $request, TimetableApi $api): Response
+    public function rooms(Request $request, TimetableService $timetable): Response
     {
-        $runs = $api->json('GET', '/timetable/runs', ['query' => ['status_filter' => 'succeeded']]);
+        $runs = $timetable->read('/timetable/runs', ['status_filter' => 'succeeded']);
         $id = $request->query->getString('run');
         if ($runs === []) {
             return $this->render('portal/room_availability.html.twig', ['runs' => []]);
@@ -40,7 +41,7 @@ final class TimetableSettingsController extends AbstractController
             throw $this->createNotFoundException();
         }
 
-        $run = $api->json('GET', '/timetable/runs/'.$id);
+        $run = $timetable->read('/timetable/runs/'.$id);
         if ($run['status'] !== 'succeeded' || !$run['result']) {
             throw $this->createNotFoundException('Choose a succeeded run with a timetable.');
         }
@@ -55,7 +56,7 @@ final class TimetableSettingsController extends AbstractController
         $period = $request->query->getInt('period');
         $period = isset($periods[$period]) ? $period : 0;
         $query = trim($request->query->getString('q'));
-        $rooms = $api->json('GET', '/rooms/availability', ['query' => ['run_id' => $id]])['rooms'];
+        $rooms = $timetable->read('/rooms/availability', ['run_id' => $id])['rooms'];
 
         $matching = [];
         foreach ($rooms as $room) {
@@ -80,7 +81,7 @@ final class TimetableSettingsController extends AbstractController
     }
 
     #[AdminRoute('/timetable/constraints', 'constraints', options: ['methods' => ['GET', 'POST']])]
-    public function constraints(Request $request, TimetableApi $api): Response
+    public function constraints(Request $request, TimetableService $timetable, SettingsStore $settings): Response
     {
         if ($request->isMethod('POST')) {
             $this->denyAccessUnlessGranted(PortalVoter::GLOBAL_ADMIN);
@@ -89,7 +90,7 @@ final class TimetableSettingsController extends AbstractController
             }
         }
 
-        $current = $api->jsonObject('GET', '/timetable/config');
+        $current = $settings->payload();
         $sections = self::SECTIONS;
         $section = $request->query->getString('section', 'calendar');
         $section = isset($sections[$section]) ? $section : array_key_first($sections);
@@ -123,10 +124,10 @@ final class TimetableSettingsController extends AbstractController
                     if (!$form->getBoolean('confirm')) {
                         throw new \InvalidArgumentException('Confirm that you want to restore the defaults.');
                     }
-                    $api->json('POST', '/timetable/config/reset');
+                    $settings->save(null, $version);
                 } else {
                     $current->config->{$section} = $structured ? $shown : json_decode($shown, flags: JSON_THROW_ON_ERROR);
-                    $api->json('PUT', '/timetable/config', ['json' => $current->config]);
+                    $settings->save($current->config, $version);
                 }
                 $this->addFlash('success', $confirmReset ? 'Default constraints restored.' : 'Timetable settings saved.');
 
@@ -144,7 +145,7 @@ final class TimetableSettingsController extends AbstractController
             'structured' => $structured,
             'calendar_days' => $section === 'calendar' ? array_values(array_unique([...((array) $shown)['days'], ...TimetableSettings::DAYS])) : [],
             'group_choices' => $section === 'joint_groups' && $this->isGranted(PortalVoter::GLOBAL_ADMIN)
-                ? $api->json('GET', '/groups') : [],
+                ? $timetable->read('/groups') : [],
             'summary' => $current->summary,
         ]);
     }

@@ -1,0 +1,111 @@
+{
+  "Accounts": {
+    "name": "Accounts",
+    "description": "Create Keycloak credentials and timetable profiles. Use one row per new account.",
+    "columns": [
+      {
+        "name": "username",
+        "kind": "text",
+        "required": true,
+        "max_length": 100,
+        "description": "Keycloak sign-in username.",
+        "choices": [],
+        "ref_sheet": null,
+        "default": null,
+        "min_value": null
+      },
+      {
+        "name": "password",
+        "kind": "secret",
+        "required": true,
+        "max_length": 1024,
+        "description": "Initial Keycloak password. Enter this cell as text.",
+        "choices": [],
+        "ref_sheet": null,
+        "default": null,
+        "min_value": null
+      },
+      {
+        "name": "account_type",
+        "kind": "text",
+        "required": true,
+        "max_length": 20,
+        "description": "Use global-admins, school-admins, coordinators, faculty, or students.",
+        "choices": [],
+        "ref_sheet": null,
+        "default": null,
+        "min_value": null
+      },
+      {
+        "name": "full_name",
+        "kind": "text",
+        "required": false,
+        "max_length": 150,
+        "description": "Required for school admins and coordinators. Defaults to the linked faculty or student name if available.",
+        "choices": [],
+        "ref_sheet": null,
+        "default": null,
+        "min_value": null
+      },
+      {
+        "name": "email",
+        "kind": "text",
+        "required": false,
+        "max_length": 254,
+        "description": "Required for sign-in outside the master realm. Defaults to the linked faculty or student email if available.",
+        "choices": [],
+        "ref_sheet": null,
+        "default": null,
+        "min_value": null
+      },
+      {
+        "name": "school_code",
+        "kind": "text",
+        "required": false,
+        "max_length": 20,
+        "description": "Required for school admins and coordinators. For students, it can be inferred from one roster school.",
+        "choices": [],
+        "ref_sheet": null,
+        "default": null,
+        "min_value": null
+      },
+      {
+        "name": "faculty_employee_id",
+        "kind": "text",
+        "required": false,
+        "max_length": 50,
+        "description": "Required for faculty accounts.",
+        "choices": [],
+        "ref_sheet": null,
+        "default": null,
+        "min_value": null
+      },
+      {
+        "name": "student_enrollment_number",
+        "kind": "text",
+        "required": false,
+        "max_length": 50,
+        "description": "Required for student accounts. Enter this cell as text to preserve leading zeros.",
+        "choices": [],
+        "ref_sheet": null,
+        "default": null,
+        "min_value": null
+      },
+      {
+        "name": "is_active",
+        "kind": "bool",
+        "required": false,
+        "max_length": null,
+        "description": "TRUE or FALSE. Blank defaults to TRUE.",
+        "choices": [],
+        "ref_sheet": null,
+        "default": true,
+        "min_value": null
+      }
+    ],
+    "optional": false,
+    "keys": [
+      "username"
+    ]
+  }
+}

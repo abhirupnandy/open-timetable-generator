@@ -39,6 +39,27 @@ jobs:
           enable-cache: true
       - name: Install backend dependencies
         run: uv sync --locked
+      - name: Set up PHP for Symfony integration tests
+        uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.4'
+          extensions: pdo_pgsql, intl, mbstring, zip, gd
+          coverage: none
+      - name: Install Symfony dependencies
+        run: composer install --working-dir=front --no-interaction --prefer-dist
+      - name: Symfony Keycloak client tests
+        run: php front/tests/keycloak_client.php
+      - name: Install PDF inspection tools
+        run: sudo apt-get update && sudo apt-get install -y poppler-utils
+      - name: Check the Symfony settings contract
+        run: |
+          uv run python -m app.export.symfony_settings
+          uv run python -m app.export.symfony_workbook
+          git diff --exit-code -- front/config/timetable_settings.json front/config/workbook*.json
+      - name: Check Symfony container and templates
+        run: |
+          php front/bin/console lint:container
+          php front/bin/console lint:twig front/templates
       - name: Create the isolated test database
         run: docker exec "${{ job.services.postgres.id }}" createdb -U timetable timetable_test
       - name: Ruff
@@ -46,35 +67,23 @@ jobs:
       - name: Backend tests
         run: uv run pytest
 
-      - name: Django system checks and compatibility tests
-        run: uv run python manage.py check && uv run pytest tests/django -q
-      - name: Verify Django database mappings
-        run: |
-          uv run alembic upgrade head
-          uv run python manage.py verify_schema
       - name: Migration tests
         run: uv run pytest tests/db/test_migrations.py -q
       - name: Sample-data solve
         run: uv run pytest tests/integration/test_seeded_solver.py -q
 
-  frontend:
-    name: Frontend tests and build
+  portal-assets:
+    name: Symfony portal assets
     runs-on: ubuntu-latest
     defaults:
       run:
-        working-directory: frontend
+        working-directory: front
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
           node-version: 22
           cache: npm
-          cache-dependency-path: frontend/package-lock.json
-      - name: Install frontend dependencies
-        run: npm ci
-      - name: Typecheck
-        run: npm run typecheck
-      - name: Frontend tests
-        run: npm test -- --run
-      - name: Production build
-        run: npm run build
+          cache-dependency-path: front/package-lock.json
+      - run: npm ci
+      - run: npm run build

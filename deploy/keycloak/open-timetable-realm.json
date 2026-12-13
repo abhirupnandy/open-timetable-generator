@@ -1,0 +1,120 @@
+{
+  "realm": "open-timetable",
+  "displayName": "Open Timetable",
+  "enabled": true,
+  "registrationAllowed": false,
+  "resetPasswordAllowed": true,
+  "editUsernameAllowed": false,
+  "bruteForceProtected": true,
+  "loginTheme": "open-timetable",
+  "roles": {
+    "client": {
+      "timetable-portal": [
+        {
+          "name": "ADMIN"
+        },
+        {
+          "name": "COORDINATOR"
+        },
+        {
+          "name": "FACULTY"
+        },
+        {
+          "name": "STUDENT"
+        }
+      ]
+    }
+  },
+  "clients": [
+    {
+      "clientId": "timetable-portal",
+      "name": "Open Timetable Portal",
+      "enabled": true,
+      "protocol": "openid-connect",
+      "publicClient": false,
+      "clientAuthenticatorType": "client-secret",
+      "secret": "${TIMETABLE_CLIENT_SECRET}",
+      "standardFlowEnabled": true,
+      "directAccessGrantsEnabled": true,
+      "implicitFlowEnabled": false,
+      "serviceAccountsEnabled": false,
+      "redirectUris": [
+        "http://127.0.0.1:8080/login/keycloak/callback"
+      ],
+      "attributes": {
+        "pkce.code.challenge.method": "S256",
+        "post.logout.redirect.uris": "http://127.0.0.1:8080/login"
+      },
+      "protocolMappers": [
+        {
+          "name": "Timetable API audience",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-audience-mapper",
+          "config": {
+            "included.custom.audience": "timetable-api",
+            "access.token.claim": "true",
+            "id.token.claim": "false"
+          }
+        },
+        {
+          "name": "Timetable group memberships",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-group-membership-mapper",
+          "config": {
+            "claim.name": "groups",
+            "full.path": "true",
+            "access.token.claim": "true",
+            "id.token.claim": "false",
+            "userinfo.token.claim": "false"
+          }
+        }
+      ]
+    }
+  ],
+  "adminPermissionsEnabled": true,
+  "groups": [
+    {
+      "name": "global-admins",
+      "clientRoles": {
+        "timetable-portal": [
+          "ADMIN"
+        ]
+      }
+    },
+    {
+      "name": "school-admins",
+      "clientRoles": {
+        "timetable-portal": [
+          "ADMIN"
+        ]
+      }
+    },
+    {
+      "name": "coordinators",
+      "clientRoles": {
+        "timetable-portal": [
+          "COORDINATOR"
+        ]
+      }
+    },
+    {
+      "name": "faculty",
+      "clientRoles": {
+        "timetable-portal": [
+          "FACULTY"
+        ]
+      }
+    },
+    {
+      "name": "students",
+      "clientRoles": {
+        "timetable-portal": [
+          "STUDENT"
+        ]
+      }
+    },
+    {
+      "name": "schools"
+    }
+  ]
+}

@@ -1,0 +1,31 @@
+{% extends 'portal/layout.html.twig' %}
+
+{% block content_title %}Import accounts{% endblock %}
+{% block page_actions %}<a class="portal-button portal-button-secondary" href="{{ path('admin_accounts') }}">Back to accounts</a>{% endblock %}
+
+{% block main %}
+    {% if error %}<p class="portal-alert portal-alert-danger" role="alert">{{ error }}</p>{% endif %}
+    {% if issues %}
+        <ul class="portal-alert portal-alert-danger" role="alert">
+            {% for issue in issues %}
+                <li>{{ issue.sheet }}{% if issue.row %} row {{ issue.row }}{% endif %}{% if issue.column %}, {{ issue.column }}{% endif %} · {{ issue.message }}</li>
+            {% endfor %}
+        </ul>
+    {% endif %}
+    <section class="portal-panel portal-import-panel">
+        <p><a href="{{ path('admin_account_import_template') }}">Download the accounts workbook template</a></p>
+        <p>Use one row per new account, up to 250. The workbook contains passwords, so keep it private.</p>
+        <form method="post" enctype="multipart/form-data">
+            <input type="hidden" name="_token" value="{{ csrf_token('account-import') }}">
+            <p><label for="account-workbook">Accounts workbook</label>
+                <input id="account-workbook" name="workbook" type="file" accept=".xlsx" required></p>
+            {% if can_create_global %}
+                <p><label for="administrator-password">Your current Keycloak administrator password</label>
+                    <input class="portal-input" id="administrator-password" name="administrator_password" type="password"
+                        autocomplete="current-password" aria-describedby="admin-password-hint">
+                    <span class="portal-help" id="admin-password-hint">Required for workbooks that include administrator accounts.</span></p>
+            {% endif %}
+            <button class="portal-button portal-button-primary" type="submit">Import accounts</button>
+        </form>
+    </section>
+{% endblock %}

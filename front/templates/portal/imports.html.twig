@@ -7,6 +7,7 @@
     <nav class="portal-tabs" aria-label="Import tools">
         <a href="{{ path('admin_imports') }}"{% if tab == 'workbook' %} aria-current="page"{% endif %}>Workbooks</a>
         <a href="{{ path('admin_imports', {tab: 'seeder'}) }}"{% if tab == 'seeder' %} aria-current="page"{% endif %}>Sample data seeder</a>
+        <a href="{{ path('admin_imports', {tab: 'roster'}) }}"{% if tab == 'roster' %} aria-current="page"{% endif %}>Student roster</a>
     </nav>
 
     {% if error %}
@@ -30,7 +31,7 @@
     {% if report %}
         {% set report_labels = {StudentMemberships: 'Student memberships', RoomAllocations: 'Room allocations', GroupBlockedSlots: 'Group blocked slots', SessionLocks: 'Session locks'} %}
         <section class="portal-alert portal-import-report" aria-labelledby="import-report-heading">
-            <h2 id="import-report-heading">{{ tab == 'seeder' ? 'Sample dataset added' : 'Workbook imported' }}</h2>
+            <h2 id="import-report-heading">{{ tab == 'seeder' ? 'Sample dataset added' : (tab == 'roster' ? 'Student roster imported' : 'Workbook imported') }}</h2>
             <dl class="portal-run-facts">
                 {% for name, count in report %}
                     {% if count %}
@@ -54,7 +55,55 @@
                                 <label class="portal-label" for="seed-{{ name }}">{{ field.title }}</label>
                                 <input class="portal-input" id="seed-{{ name }}" name="{{ name }}" value="{{ seed_values[name] }}" required
                                     {% if field.type == 'integer' %}type="number" min="{{ field.minimum }}" max="{{ field.maximum }}" step="1"
-                                    {% else %}type="text" pattern="{{ field.pattern }}" maxlength="{{ field.maxLength }}" spellcheck="false" autocomplete="off"{% endif %}
+                                    {% elseif tab == 'roster' %}
+        <section class="portal-panel portal-import-panel">
+            <h2>Import a student roster</h2>
+            <p><a href="{{ path('admin_student_roster_template') }}">Download the student roster template</a></p>
+            <form method="post" enctype="multipart/form-data" action="{{ path('admin_imports', {tab: 'roster'}) }}">
+                <input type="hidden" name="_token" value="{{ csrf_token('roster') }}">
+                <p><label for="roster-file">Student workbook</label> <input id="roster-file" name="workbook" type="file" accept=".xlsx" required></p>
+                <p><label for="roster-domain">Student email domain</label> <input class="portal-input" id="roster-domain" name="email_domain" value="{{ roster_values.email_domain ?? '' }}" placeholder="university.edu" maxlength="253" required></p>
+                <p><label for="roster-group">Group or batch</label>
+                    <select class="portal-input" id="roster-group" name="group_id">
+                        <option value="">Create a group or batch below</option>
+                        {% for group in roster_groups %}{% if group.is_active %}
+                            <option value="{{ group.id }}"{% if group.id == (roster_values.group_id ?? '') %} selected{% endif %}>{{ group.code }} · {{ group.name }}</option>
+                        {% endif %}{% endfor %}
+                    </select>
+                </p>
+                <details{% if (roster_values.group_id ?? '') == '' and roster_values is not empty %} open{% endif %}>
+                    <summary>New group or batch</summary>
+                    <p><label for="roster-course">Course</label>
+                        <select class="portal-input" id="roster-course" name="course_id">
+                            <option value="">Select a course</option>
+                            {% for course in roster_courses %}{% if course.is_active %}
+                                <option value="{{ course.id }}"{% if course.id == (roster_values.course_id ?? '') %} selected{% endif %}>{{ course.code }} · {{ course.name }}</option>
+                            {% endif %}{% endfor %}
+                        </select>
+                    </p>
+                    <p><label for="roster-type">Group type</label>
+                        <select class="portal-input" id="roster-type" name="group_type">
+                            <option value="GROUP">Group</option>
+                            <option value="BATCH"{% if (roster_values.group_type ?? '') == 'BATCH' %} selected{% endif %}>Batch</option>
+                        </select>
+                    </p>
+                    <p><label for="roster-parent">Parent group</label>
+                        <select class="portal-input" id="roster-parent" name="parent_group_id">
+                            <option value="">Select a parent for a batch</option>
+                            {% for group in roster_groups %}{% if group.is_active %}
+                                <option value="{{ group.id }}"{% if group.id == (roster_values.parent_group_id ?? '') %} selected{% endif %}>{{ group.code }} · {{ group.name }}</option>
+                            {% endif %}{% endfor %}
+                        </select>
+                    </p>
+                    <p><label for="roster-code">Code</label> <input class="portal-input" id="roster-code" name="code" maxlength="50" value="{{ roster_values.code ?? '' }}"></p>
+                    <p><label for="roster-name">Name</label> <input class="portal-input" id="roster-name" name="name" maxlength="150" value="{{ roster_values.name ?? '' }}"></p>
+                    <p><label for="roster-capacity">Capacity</label> <input class="portal-input" id="roster-capacity" name="capacity" type="number" min="1" max="2147483647" value="{{ roster_values.capacity ?? '' }}"></p>
+                </details>
+                <p><label><input type="checkbox" name="replace" value="1"{% if roster_values.replace ?? false %} checked{% endif %}> Replace existing group memberships</label></p>
+                <button class="portal-button portal-button-primary" type="submit">Import student roster</button>
+            </form>
+        </section>
+    {% else %}type="text" pattern="{{ field.pattern }}" maxlength="{{ field.maxLength }}" spellcheck="false" autocomplete="off"{% endif %}
                                     {% if field.description is defined or field.type == 'integer' %}aria-describedby="seed-{{ name }}-hint"{% endif %}>
                                 {% if field.description is defined or field.type == 'integer' %}
                                     <p class="portal-help" id="seed-{{ name }}-hint">{% if field.type == 'integer' %}{{ field.minimum }}–{{ field.maximum }}.{% endif %}{% if field.description is defined %} {{ field.description }}{% endif %}</p>
@@ -122,6 +171,12 @@
                     <a class="portal-button portal-button-secondary" href="{{ path('admin_import_file', file == 'template' ? {file, blank: true} : {file}) }}">{{ download.action }}</a>
                 </section>
             {% endfor %}
+            <section class="portal-panel portal-import-panel">
+                <h2>SoAI sample workbook</h2>
+                <p>Bennett University School of Artificial Intelligence, Semester 2, AY 2026–27. After importing, generate with the SoAI Semester 2 profile.</p>
+                <a class="portal-button portal-button-secondary" href="{{ path('admin_import_file', {file: 'sample-soai'}) }}">Download SoAI sample</a>
+                <a class="portal-button portal-button-secondary" href="{{ path('admin_import_file', {file: 'sample-soai-config'}) }}">Download timetable settings</a>
+            </section>
         </div>
     {% endif %}
 

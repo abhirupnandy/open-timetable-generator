@@ -1,14 +1,12 @@
 [project]
 name = "open-timetable-generator"
 version = "0.1.0"
-description = "API and database foundation for an institutional timetable generation system"
+description = "Python solver and offline tools for Open Timetable Generator"
 readme = "README.md"
 requires-python = ">=3.14,<3.15"
 dependencies = [
     "alembic>=1.16,<2.0",
-    "django>=5.2,<6.0",
     "email-validator>=2.0,<3.0",
-    "gunicorn>=23.0,<24.0",
     "openpyxl>=3.1,<4.0",
     "ortools>=9.15.6755",
     "psycopg[binary]>=3.2,<4.0",

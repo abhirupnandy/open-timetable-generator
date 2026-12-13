@@ -52,18 +52,3 @@
 {% if run.log or run.error_detail %}
     <details class="portal-panel tw:mt-5"><summary>Run log</summary><pre class="tw:mb-0 tw:mt-2">{{ run.log }}{{ run.error_detail }}</pre></details>
 {% endif %}
-{% if is_granted('PORTAL_GLOBAL_ADMIN') and run.status != 'running' %}
-    {% embed 'portal/confirmation_dialog.html.twig' with {
-        dialog_id: 'delete-run',
-        title: 'Delete run',
-        description: 'This removes the run and its export files.',
-        confirmation: 'Delete this run and its export files',
-        action: path('admin_run_action', {action: 'delete'}),
-        wrapper_class: 'tw:mt-5'
-    } %}
-        {% block fields %}
-            <input type="hidden" name="_token" value="{{ csrf_token('run-delete-' ~ run.id) }}">
-            <input type="hidden" name="id" value="{{ run.id }}">
-        {% endblock %}
-    {% endembed %}
-{% endif %}

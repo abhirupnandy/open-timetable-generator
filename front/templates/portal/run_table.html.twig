@@ -1,10 +1,50 @@
 {% import 'portal/sortable_table.html.twig' as table %}
+{% set selectable = is_granted('PORTAL_GLOBAL_ADMIN') and runs|filter(run => run.status != 'running')|length > 0 %}
+{% if selectable %}
+    <div class="portal-record-bulk" data-record-bulk>
+        {% embed 'portal/confirmation_dialog.html.twig' with {
+            dialog_id: 'run-bulk-delete',
+            form_id: 'run-bulk-form',
+            title: 'Delete selected runs',
+            trigger_label: 'Delete selected',
+            description: 'Delete the selected runs and their associated output files.',
+            confirmation: 'Permanently delete the selected runs and files',
+            preserve_selection: true,
+            action: path('admin_runs_bulk_delete')
+        } %}
+            {% block fields %}
+                <input type="hidden" name="_token" value="{{ csrf_token('runs-bulk-delete') }}">
+                <input type="hidden" name="status" value="{{ filter|default('') }}">
+                <input type="hidden" name="return" value="{{ run_list_return|default('history') }}">
+                <ul class="portal-record-bulk-list" aria-label="Selected runs" data-record-bulk-list hidden></ul>
+            {% endblock %}
+        {% endembed %}
+        <span class="portal-muted" aria-live="polite" data-record-bulk-count hidden></span>
+    </div>
+    <script src="{{ asset('record-bulk.js') }}" defer></script>
+{% endif %}
 <div class="portal-table-scroll">
     <table class="portal-table portal-table-banded portal-run-table" data-sortable-table>
-        <thead><tr>{{ table.header('Started', 'descending', 'number') }}{{ table.header('Status') }}{{ table.header('Stage') }}{{ table.header('Publication') }}<th scope="col">Run</th></tr></thead>
+        <thead><tr>
+            {% if selectable %}
+                <th scope="col" class="portal-record-select">
+                    <span class="tw:sr-only">Selection</span>
+                    <input class="portal-checkbox" type="checkbox" aria-label="Select all deletable runs in this list" data-record-select-all hidden>
+                </th>
+            {% endif %}
+            {{ table.header('Started', 'descending', 'number') }}{{ table.header('Status') }}{{ table.header('Stage') }}{{ table.header('Publication') }}<th scope="col">Run</th>
+        </tr></thead>
         <tbody>
         {% for run in runs %}
             <tr>
+                {% if selectable %}
+                    <td class="portal-record-select">
+                        {% if run.status != 'running' %}
+                            {% set label = run.id ~ ' · ' ~ run.started_at|date('d M Y, H:i') ~ (run.published ? ' · Published' : '') %}
+                            <input class="portal-checkbox" type="checkbox" name="ids[]" value="{{ run.id }}" form="run-bulk-form" aria-label="Select run {{ run.id }}" data-record-select="{{ label }}">
+                        {% endif %}
+                    </td>
+                {% endif %}
                 <td data-sort-value="{{ run.started_at|date('U.u') }}"><time datetime="{{ run.started_at }}">{{ run.started_at|date('d M Y, H:i') }}</time></td>
                 <td><span class="portal-status" data-status="{{ run.status }}">{{ run.status|capitalize }}</span></td>
                 <td>{{ run.stage|default('—')|replace({'_': ' '})|capitalize }}</td>

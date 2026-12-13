@@ -20,6 +20,12 @@
                 {% set message = error.messageKey|trans(error.messageData, 'security') %}
                 <div class="portal-alert portal-alert-danger" role="alert" data-toast-kind="error" data-toast-message="{{ message }}">{{ message }}</div>
             {% endif %}
+            {% if keycloak_redirect %}
+                <form action="{{ path('app_keycloak_start') }}" method="post" class="portal-login-form">
+                    <input type="hidden" name="_csrf_token" value="{{ csrf_token('keycloak-login') }}">
+                    <button class="portal-button portal-button-primary" type="submit">Continue to sign in</button>
+                </form>
+            {% else %}
             <form action="{{ path('app_login') }}" method="post" class="portal-login-form">
                 <input type="hidden" name="_csrf_token" value="{{ csrf_token('login') }}">
                 <label class="portal-label" for="username">Username</label>
@@ -31,6 +37,7 @@
                 </div>
                 <button class="portal-button portal-button-primary" type="submit">Sign in</button>
             </form>
+            {% endif %}
         </div>
     </main>
 {% endblock %}

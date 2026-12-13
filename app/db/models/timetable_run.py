@@ -26,6 +26,7 @@ class TimetableRun(Base):
 
     id: Mapped[str] = mapped_column(String(32), primary_key=True)
     status: Mapped[str] = mapped_column(String(20), nullable=False, index=True)
+    executor: Mapped[str] = mapped_column(String(12), nullable=False, server_default="symfony")
     stage: Mapped[str] = mapped_column(String(40), nullable=False, default="queued")
     started_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), nullable=False, index=True

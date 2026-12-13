@@ -1,0 +1,49 @@
+{
+  "prefix": {
+    "default": "DEMO",
+    "description": "Start with a letter and use 2\u201310 uppercase letters or digits.",
+    "maxLength": 10,
+    "minLength": 2,
+    "pattern": "^[A-Z][A-Z0-9]{1,9}$",
+    "title": "Dataset prefix",
+    "type": "string"
+  },
+  "schools": {
+    "default": 2,
+    "maximum": 6,
+    "minimum": 1,
+    "title": "Schools",
+    "type": "integer"
+  },
+  "groups_per_school": {
+    "default": 3,
+    "description": "Each group also gets up to two teaching batches.",
+    "maximum": 6,
+    "minimum": 1,
+    "title": "Groups per school",
+    "type": "integer"
+  },
+  "subjects_per_school": {
+    "default": 4,
+    "description": "Use at least four for the full subject, delivery, and faculty mix.",
+    "maximum": 6,
+    "minimum": 1,
+    "title": "Subjects per school",
+    "type": "integer"
+  },
+  "students_per_group": {
+    "default": 30,
+    "description": "Use 0 to skip student rosters.",
+    "maximum": 100,
+    "minimum": 0,
+    "title": "Students per group",
+    "type": "integer"
+  },
+  "sessions_per_subject": {
+    "default": 2,
+    "maximum": 2,
+    "minimum": 1,
+    "title": "Weekly sessions per subject and group",
+    "type": "integer"
+  }
+}

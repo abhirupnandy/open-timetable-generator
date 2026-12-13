@@ -1,0 +1,952 @@
+{
+  "Schools": {
+    "name": "Schools",
+    "description": "Institutional schools. Every course, faculty member and room belongs to one.",
+    "columns": [
+      {
+        "name": "code",
+        "kind": "text",
+        "required": true,
+        "description": "Unique short code",
+        "choices": [],
+        "ref_sheet": null,
+        "default": null,
+        "min_value": null,
+        "max_length": 20
+      },
+      {
+        "name": "name",
+        "kind": "text",
+        "required": true,
+        "description": "",
+        "choices": [],
+        "ref_sheet": null,
+        "default": null,
+        "min_value": null,
+        "max_length": 150
+      },
+      {
+        "name": "is_active",
+        "kind": "bool",
+        "required": false,
+        "description": "TRUE / FALSE (default TRUE)",
+        "choices": [],
+        "ref_sheet": null,
+        "default": true,
+        "min_value": null,
+        "max_length": null
+      }
+    ],
+    "optional": false,
+    "keys": [
+      "code"
+    ]
+  },
+  "Courses": {
+    "name": "Courses",
+    "description": "Programmes offered by a school.",
+    "columns": [
+      {
+        "name": "code",
+        "kind": "text",
+        "required": true,
+        "description": "Unique course code",
+        "choices": [],
+        "ref_sheet": null,
+        "default": null,
+        "min_value": null,
+        "max_length": 30
+      },
+      {
+        "name": "name",
+        "kind": "text",
+        "required": true,
+        "description": "",
+        "choices": [],
+        "ref_sheet": null,
+        "default": null,
+        "min_value": null,
+        "max_length": 150
+      },
+      {
+        "name": "school_code",
+        "kind": "ref",
+        "required": true,
+        "description": "",
+        "choices": [],
+        "ref_sheet": "Schools",
+        "default": null,
+        "min_value": null,
+        "max_length": null
+      },
+      {
+        "name": "duration_years",
+        "kind": "int",
+        "required": true,
+        "description": "",
+        "choices": [],
+        "ref_sheet": null,
+        "default": null,
+        "min_value": 1,
+        "max_length": null
+      },
+      {
+        "name": "total_semesters",
+        "kind": "int",
+        "required": true,
+        "description": "",
+        "choices": [],
+        "ref_sheet": null,
+        "default": null,
+        "min_value": 1,
+        "max_length": null
+      },
+      {
+        "name": "is_active",
+        "kind": "bool",
+        "required": false,
+        "description": "TRUE / FALSE (default TRUE)",
+        "choices": [],
+        "ref_sheet": null,
+        "default": true,
+        "min_value": null,
+        "max_length": null
+      }
+    ],
+    "optional": false,
+    "keys": [
+      "code"
+    ]
+  },
+  "Faculty": {
+    "name": "Faculty",
+    "description": "Teaching staff.",
+    "columns": [
+      {
+        "name": "employee_id",
+        "kind": "text",
+        "required": true,
+        "description": "Unique employee ID",
+        "choices": [],
+        "ref_sheet": null,
+        "default": null,
+        "min_value": null,
+        "max_length": 50
+      },
+      {
+        "name": "name",
+        "kind": "text",
+        "required": true,
+        "description": "",
+        "choices": [],
+        "ref_sheet": null,
+        "default": null,
+        "min_value": null,
+        "max_length": 150
+      },
+      {
+        "name": "email",
+        "kind": "text",
+        "required": true,
+        "description": "Unique email address",
+        "choices": [],
+        "ref_sheet": null,
+        "default": null,
+        "min_value": null,
+        "max_length": 255
+      },
+      {
+        "name": "designation",
+        "kind": "enum",
+        "required": true,
+        "description": "",
+        "choices": [
+          "ASSISTANT_PROFESSOR",
+          "ASSOCIATE_PROFESSOR",
+          "PROFESSOR",
+          "PHD_SCHOLAR"
+        ],
+        "ref_sheet": null,
+        "default": null,
+        "min_value": null,
+        "max_length": null
+      },
+      {
+        "name": "time_preference",
+        "kind": "enum",
+        "required": false,
+        "description": "Preferred teaching time (default ANY)",
+        "choices": [
+          "ANY",
+          "MORNING",
+          "AFTERNOON",
+          "EVENING"
+        ],
+        "ref_sheet": null,
+        "default": "ANY",
+        "min_value": null,
+        "max_length": null
+      },
+      {
+        "name": "preferred_day_off",
+        "kind": "enum",
+        "required": false,
+        "description": "Optional; used by the faculty_preferred_day_off soft constraint",
+        "choices": [
+          "MONDAY",
+          "TUESDAY",
+          "WEDNESDAY",
+          "THURSDAY",
+          "FRIDAY",
+          "SATURDAY"
+        ],
+        "ref_sheet": null,
+        "default": null,
+        "min_value": null,
+        "max_length": null
+      },
+      {
+        "name": "allowed_days",
+        "kind": "days",
+        "required": false,
+        "description": "Optional. Days this person may teach, separated by commas (e.g. MONDAY, WEDNESDAY). Leave empty for every day.",
+        "choices": [
+          "MONDAY",
+          "TUESDAY",
+          "WEDNESDAY",
+          "THURSDAY",
+          "FRIDAY",
+          "SATURDAY"
+        ],
+        "ref_sheet": null,
+        "default": null,
+        "min_value": null,
+        "max_length": null
+      },
+      {
+        "name": "school_code",
+        "kind": "ref",
+        "required": true,
+        "description": "",
+        "choices": [],
+        "ref_sheet": "Schools",
+        "default": null,
+        "min_value": null,
+        "max_length": null
+      },
+      {
+        "name": "is_active",
+        "kind": "bool",
+        "required": false,
+        "description": "TRUE / FALSE (default TRUE)",
+        "choices": [],
+        "ref_sheet": null,
+        "default": true,
+        "min_value": null,
+        "max_length": null
+      }
+    ],
+    "optional": false,
+    "keys": [
+      "employee_id"
+    ]
+  },
+  "Rooms": {
+    "name": "Rooms",
+    "description": "Physical rooms.",
+    "columns": [
+      {
+        "name": "code",
+        "kind": "text",
+        "required": true,
+        "description": "Unique room code",
+        "choices": [],
+        "ref_sheet": null,
+        "default": null,
+        "min_value": null,
+        "max_length": 30
+      },
+      {
+        "name": "name",
+        "kind": "text",
+        "required": true,
+        "description": "",
+        "choices": [],
+        "ref_sheet": null,
+        "default": null,
+        "min_value": null,
+        "max_length": 150
+      },
+      {
+        "name": "room_type",
+        "kind": "enum",
+        "required": true,
+        "description": "",
+        "choices": [
+          "LECTURE_HALL",
+          "COMPUTER_LAB",
+          "SPECIAL_LAB",
+          "CLASSROOM"
+        ],
+        "ref_sheet": null,
+        "default": null,
+        "min_value": null,
+        "max_length": null
+      },
+      {
+        "name": "capacity",
+        "kind": "int",
+        "required": true,
+        "description": "",
+        "choices": [],
+        "ref_sheet": null,
+        "default": null,
+        "min_value": 1,
+        "max_length": null
+      },
+      {
+        "name": "school_code",
+        "kind": "ref",
+        "required": false,
+        "description": "Blank for an unassigned room",
+        "choices": [],
+        "ref_sheet": "Schools",
+        "default": null,
+        "min_value": null,
+        "max_length": null
+      },
+      {
+        "name": "is_shared",
+        "kind": "bool",
+        "required": false,
+        "description": "Shared with other schools; record outside bookings as Unavailability",
+        "choices": [],
+        "ref_sheet": null,
+        "default": false,
+        "min_value": null,
+        "max_length": null
+      },
+      {
+        "name": "is_active",
+        "kind": "bool",
+        "required": false,
+        "description": "TRUE / FALSE (default TRUE)",
+        "choices": [],
+        "ref_sheet": null,
+        "default": true,
+        "min_value": null,
+        "max_length": null
+      }
+    ],
+    "optional": false,
+    "keys": [
+      "code"
+    ]
+  },
+  "Subjects": {
+    "name": "Subjects",
+    "description": "Subjects that can be taught.",
+    "columns": [
+      {
+        "name": "code",
+        "kind": "text",
+        "required": true,
+        "description": "Unique subject code",
+        "choices": [],
+        "ref_sheet": null,
+        "default": null,
+        "min_value": null,
+        "max_length": 30
+      },
+      {
+        "name": "name",
+        "kind": "text",
+        "required": true,
+        "description": "",
+        "choices": [],
+        "ref_sheet": null,
+        "default": null,
+        "min_value": null,
+        "max_length": 150
+      },
+      {
+        "name": "subject_type",
+        "kind": "enum",
+        "required": true,
+        "description": "",
+        "choices": [
+          "LECTURE",
+          "LAB",
+          "TUTORIAL"
+        ],
+        "ref_sheet": null,
+        "default": null,
+        "min_value": null,
+        "max_length": null
+      },
+      {
+        "name": "is_active",
+        "kind": "bool",
+        "required": false,
+        "description": "TRUE / FALSE (default TRUE)",
+        "choices": [],
+        "ref_sheet": null,
+        "default": true,
+        "min_value": null,
+        "max_length": null
+      },
+      {
+        "name": "school_code",
+        "kind": "ref",
+        "required": false,
+        "description": "Blank for a shared subject",
+        "choices": [],
+        "ref_sheet": "Schools",
+        "default": null,
+        "min_value": null,
+        "max_length": null
+      }
+    ],
+    "optional": false,
+    "keys": [
+      "code"
+    ]
+  },
+  "Groups": {
+    "name": "Groups",
+    "description": "Student groups and their batches. A batch names its parent group; a parent's sessions are attended by all of its batches.",
+    "columns": [
+      {
+        "name": "code",
+        "kind": "text",
+        "required": true,
+        "description": "Unique group code",
+        "choices": [],
+        "ref_sheet": null,
+        "default": null,
+        "min_value": null,
+        "max_length": 50
+      },
+      {
+        "name": "name",
+        "kind": "text",
+        "required": true,
+        "description": "",
+        "choices": [],
+        "ref_sheet": null,
+        "default": null,
+        "min_value": null,
+        "max_length": 150
+      },
+      {
+        "name": "group_type",
+        "kind": "enum",
+        "required": true,
+        "description": "",
+        "choices": [
+          "GROUP",
+          "BATCH"
+        ],
+        "ref_sheet": null,
+        "default": null,
+        "min_value": null,
+        "max_length": null
+      },
+      {
+        "name": "course_code",
+        "kind": "ref",
+        "required": true,
+        "description": "",
+        "choices": [],
+        "ref_sheet": "Courses",
+        "default": null,
+        "min_value": null,
+        "max_length": null
+      },
+      {
+        "name": "parent_group_code",
+        "kind": "ref",
+        "required": false,
+        "description": "Optional parent group (same course)",
+        "choices": [],
+        "ref_sheet": "Groups",
+        "default": null,
+        "min_value": null,
+        "max_length": null
+      },
+      {
+        "name": "capacity",
+        "kind": "int",
+        "required": false,
+        "description": "Number of students",
+        "choices": [],
+        "ref_sheet": null,
+        "default": null,
+        "min_value": 1,
+        "max_length": null
+      },
+      {
+        "name": "is_active",
+        "kind": "bool",
+        "required": false,
+        "description": "TRUE / FALSE (default TRUE)",
+        "choices": [],
+        "ref_sheet": null,
+        "default": true,
+        "min_value": null,
+        "max_length": null
+      }
+    ],
+    "optional": false,
+    "keys": [
+      "code"
+    ]
+  },
+  "StudentMemberships": {
+    "name": "StudentMemberships",
+    "description": "Link each enrollment number to the group, batch or cohort the student attends. Reuse the same number for that student. Parent groups inherit their batches' memberships.",
+    "columns": [
+      {
+        "name": "enrollment_number",
+        "kind": "text",
+        "required": true,
+        "description": "",
+        "choices": [],
+        "ref_sheet": null,
+        "default": null,
+        "min_value": null,
+        "max_length": 50
+      },
+      {
+        "name": "group_code",
+        "kind": "ref",
+        "required": true,
+        "description": "",
+        "choices": [],
+        "ref_sheet": "Groups",
+        "default": null,
+        "min_value": null,
+        "max_length": null
+      },
+      {
+        "name": "name",
+        "kind": "text",
+        "required": false,
+        "description": "",
+        "choices": [],
+        "ref_sheet": null,
+        "default": null,
+        "min_value": null,
+        "max_length": 150
+      },
+      {
+        "name": "email",
+        "kind": "text",
+        "required": false,
+        "description": "Address based on enrollment number",
+        "choices": [],
+        "ref_sheet": null,
+        "default": null,
+        "min_value": null,
+        "max_length": 254
+      }
+    ],
+    "optional": true,
+    "keys": [
+      "enrollment_number",
+      "group_code"
+    ]
+  },
+  "Assignments": {
+    "name": "Assignments",
+    "description": "What is taught to whom, by whom, and how often. The course is taken from the group.",
+    "columns": [
+      {
+        "name": "subject_code",
+        "kind": "ref",
+        "required": true,
+        "description": "",
+        "choices": [],
+        "ref_sheet": "Subjects",
+        "default": null,
+        "min_value": null,
+        "max_length": null
+      },
+      {
+        "name": "group_code",
+        "kind": "ref",
+        "required": true,
+        "description": "",
+        "choices": [],
+        "ref_sheet": "Groups",
+        "default": null,
+        "min_value": null,
+        "max_length": null
+      },
+      {
+        "name": "faculty_employee_id",
+        "kind": "ref",
+        "required": true,
+        "description": "Employee ID from the Faculty sheet (the exact name also works)",
+        "choices": [],
+        "ref_sheet": "Faculty",
+        "default": null,
+        "min_value": null,
+        "max_length": null
+      },
+      {
+        "name": "sessions_per_week",
+        "kind": "int",
+        "required": true,
+        "description": "",
+        "choices": [],
+        "ref_sheet": null,
+        "default": null,
+        "min_value": 1,
+        "max_length": null
+      },
+      {
+        "name": "duration_periods",
+        "kind": "int",
+        "required": true,
+        "description": "",
+        "choices": [],
+        "ref_sheet": null,
+        "default": null,
+        "min_value": 1,
+        "max_length": null
+      },
+      {
+        "name": "mode",
+        "kind": "enum",
+        "required": true,
+        "description": "",
+        "choices": [
+          "IN_PERSON",
+          "ONLINE",
+          "EITHER"
+        ],
+        "ref_sheet": null,
+        "default": null,
+        "min_value": null,
+        "max_length": null
+      },
+      {
+        "name": "required_room_type",
+        "kind": "enum",
+        "required": false,
+        "description": "Required for IN_PERSON and EITHER",
+        "choices": [
+          "LECTURE_HALL",
+          "COMPUTER_LAB",
+          "SPECIAL_LAB",
+          "CLASSROOM"
+        ],
+        "ref_sheet": null,
+        "default": null,
+        "min_value": null,
+        "max_length": null
+      },
+      {
+        "name": "allow_across_lunch",
+        "kind": "bool",
+        "required": false,
+        "description": "TRUE exempts this assignment from the lunch rule",
+        "choices": [],
+        "ref_sheet": null,
+        "default": null,
+        "min_value": null,
+        "max_length": null
+      },
+      {
+        "name": "is_active",
+        "kind": "bool",
+        "required": false,
+        "description": "TRUE / FALSE (default TRUE)",
+        "choices": [],
+        "ref_sheet": null,
+        "default": true,
+        "min_value": null,
+        "max_length": null
+      }
+    ],
+    "optional": false,
+    "keys": []
+  },
+  "Unavailability": {
+    "name": "Unavailability",
+    "description": "Periods in which a faculty member or room cannot be used.",
+    "columns": [
+      {
+        "name": "resource_type",
+        "kind": "enum",
+        "required": true,
+        "description": "",
+        "choices": [
+          "FACULTY",
+          "ROOM"
+        ],
+        "ref_sheet": null,
+        "default": null,
+        "min_value": null,
+        "max_length": null
+      },
+      {
+        "name": "resource_code",
+        "kind": "text",
+        "required": true,
+        "description": "Faculty employee ID or room code",
+        "choices": [],
+        "ref_sheet": null,
+        "default": null,
+        "min_value": null,
+        "max_length": null
+      },
+      {
+        "name": "day",
+        "kind": "enum",
+        "required": true,
+        "description": "",
+        "choices": [
+          "MONDAY",
+          "TUESDAY",
+          "WEDNESDAY",
+          "THURSDAY",
+          "FRIDAY",
+          "SATURDAY"
+        ],
+        "ref_sheet": null,
+        "default": null,
+        "min_value": null,
+        "max_length": null
+      },
+      {
+        "name": "start_period",
+        "kind": "int",
+        "required": true,
+        "description": "",
+        "choices": [],
+        "ref_sheet": null,
+        "default": null,
+        "min_value": 1,
+        "max_length": null
+      },
+      {
+        "name": "end_period",
+        "kind": "int",
+        "required": true,
+        "description": "",
+        "choices": [],
+        "ref_sheet": null,
+        "default": null,
+        "min_value": 1,
+        "max_length": null
+      },
+      {
+        "name": "reason",
+        "kind": "text",
+        "required": false,
+        "description": "",
+        "choices": [],
+        "ref_sheet": null,
+        "default": null,
+        "min_value": null,
+        "max_length": 255
+      }
+    ],
+    "optional": true,
+    "keys": []
+  },
+  "GroupBlockedSlots": {
+    "name": "GroupBlockedSlots",
+    "description": "Periods blocked for a group and all of its batches (e.g. sports).",
+    "columns": [
+      {
+        "name": "group_code",
+        "kind": "ref",
+        "required": true,
+        "description": "",
+        "choices": [],
+        "ref_sheet": "Groups",
+        "default": null,
+        "min_value": null,
+        "max_length": null
+      },
+      {
+        "name": "day",
+        "kind": "enum",
+        "required": true,
+        "description": "",
+        "choices": [
+          "MONDAY",
+          "TUESDAY",
+          "WEDNESDAY",
+          "THURSDAY",
+          "FRIDAY",
+          "SATURDAY"
+        ],
+        "ref_sheet": null,
+        "default": null,
+        "min_value": null,
+        "max_length": null
+      },
+      {
+        "name": "period",
+        "kind": "int",
+        "required": true,
+        "description": "",
+        "choices": [],
+        "ref_sheet": null,
+        "default": null,
+        "min_value": 1,
+        "max_length": null
+      },
+      {
+        "name": "label",
+        "kind": "text",
+        "required": false,
+        "description": "",
+        "choices": [],
+        "ref_sheet": null,
+        "default": null,
+        "min_value": null,
+        "max_length": 100
+      }
+    ],
+    "optional": true,
+    "keys": []
+  },
+  "SessionLocks": {
+    "name": "SessionLocks",
+    "description": "Pin a session of an assignment to a day and start period (and optionally a room).",
+    "columns": [
+      {
+        "name": "subject_code",
+        "kind": "ref",
+        "required": true,
+        "description": "",
+        "choices": [],
+        "ref_sheet": "Subjects",
+        "default": null,
+        "min_value": null,
+        "max_length": null
+      },
+      {
+        "name": "group_code",
+        "kind": "ref",
+        "required": true,
+        "description": "",
+        "choices": [],
+        "ref_sheet": "Groups",
+        "default": null,
+        "min_value": null,
+        "max_length": null
+      },
+      {
+        "name": "faculty_employee_id",
+        "kind": "ref",
+        "required": false,
+        "description": "Only needed if the subject+group has several assignments",
+        "choices": [],
+        "ref_sheet": "Faculty",
+        "default": null,
+        "min_value": null,
+        "max_length": null
+      },
+      {
+        "name": "session_number",
+        "kind": "int",
+        "required": true,
+        "description": "",
+        "choices": [],
+        "ref_sheet": null,
+        "default": null,
+        "min_value": 1,
+        "max_length": null
+      },
+      {
+        "name": "day",
+        "kind": "enum",
+        "required": true,
+        "description": "",
+        "choices": [
+          "MONDAY",
+          "TUESDAY",
+          "WEDNESDAY",
+          "THURSDAY",
+          "FRIDAY",
+          "SATURDAY"
+        ],
+        "ref_sheet": null,
+        "default": null,
+        "min_value": null,
+        "max_length": null
+      },
+      {
+        "name": "start_period",
+        "kind": "int",
+        "required": true,
+        "description": "",
+        "choices": [],
+        "ref_sheet": null,
+        "default": null,
+        "min_value": 1,
+        "max_length": null
+      },
+      {
+        "name": "room_code",
+        "kind": "ref",
+        "required": false,
+        "description": "Optional room",
+        "choices": [],
+        "ref_sheet": "Rooms",
+        "default": null,
+        "min_value": null,
+        "max_length": null
+      }
+    ],
+    "optional": true,
+    "keys": []
+  },
+  "RoomAllocations": {
+    "name": "RoomAllocations",
+    "description": "Rooms lent to another school, which can then schedule sessions in them (managed by global administrators).",
+    "columns": [
+      {
+        "name": "room_code",
+        "kind": "ref",
+        "required": true,
+        "description": "",
+        "choices": [],
+        "ref_sheet": "Rooms",
+        "default": null,
+        "min_value": null,
+        "max_length": null
+      },
+      {
+        "name": "school_code",
+        "kind": "ref",
+        "required": true,
+        "description": "School the room is lent to (not the room's own school)",
+        "choices": [],
+        "ref_sheet": "Schools",
+        "default": null,
+        "min_value": null,
+        "max_length": null
+      },
+      {
+        "name": "is_active",
+        "kind": "bool",
+        "required": false,
+        "description": "TRUE / FALSE (default TRUE)",
+        "choices": [],
+        "ref_sheet": null,
+        "default": true,
+        "min_value": null,
+        "max_length": null
+      }
+    ],
+    "optional": true,
+    "keys": []
+  }
+}

@@ -3,11 +3,18 @@ security:
         timetable:
             id: App\Security\AccountProvider
     firewalls:
+        api:
+            pattern: ^/api/v1(?:/|$)
+            stateless: true
+            provider: timetable
+            access_token:
+                token_handler: App\Security\KeycloakTokenHandler
         main:
             lazy: true
             provider: timetable
             custom_authenticators:
-                - App\Security\LoginAuthenticator
+                - App\Security\KeycloakAuthenticator
+            entry_point: App\Security\KeycloakAuthenticator
             login_throttling:
                 max_attempts: 5
             logout:
@@ -15,4 +22,5 @@ security:
                 target: app_login
                 enable_csrf: true
     access_control:
+        - { path: ^/api/v1, roles: IS_AUTHENTICATED_FULLY }
         - { path: ^/admin, roles: IS_AUTHENTICATED_FULLY }

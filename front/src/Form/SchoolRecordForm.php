@@ -2,7 +2,7 @@
 
 namespace App\Form;
 
-use App\Api\TimetableApi;
+use App\Timetable\TimetableService;
 use Symfony\Component\HttpFoundation\InputBag;
 
 final readonly class SchoolRecordForm
@@ -20,7 +20,7 @@ final readonly class SchoolRecordForm
     private const DAYS = ['MONDAY', 'TUESDAY', 'WEDNESDAY', 'THURSDAY', 'FRIDAY', 'SATURDAY'];
     private const ROOM_TYPES = ['LECTURE_HALL', 'COMPUTER_LAB', 'SPECIAL_LAB', 'CLASSROOM'];
 
-    public function __construct(private TimetableApi $api)
+    public function __construct(private TimetableService $timetable)
     {
     }
 
@@ -92,7 +92,7 @@ final readonly class SchoolRecordForm
     {
         $references = [];
         foreach (array_unique(array_column($fields, 'ref')) as $resource) {
-            $rows = $this->api->json('GET', '/'.$resource);
+            $rows = $this->timetable->read('/'.$resource);
             usort($rows, static fn (array $left, array $right): int => strnatcasecmp($left['name'], $right['name']));
             $references[$resource] = $rows;
         }

@@ -21,6 +21,8 @@ final readonly class Account implements UserInterface
         public ?int $schoolId,
         public ?string $schoolName,
         public bool $canViewSchoolTimetables = false,
+        public ?string $facultyCode = null,
+        public ?string $studentEnrollment = null,
     ) {
     }
 
@@ -30,6 +32,8 @@ final readonly class Account implements UserInterface
             $data['id'], $data['username'], $data['full_name'], $data['role'],
             $data['school_id'], $data['school_name'],
             $data['can_view_school_timetables'] ?? false,
+            $data['faculty_employee_id'] ?? null,
+            $data['student_enrollment_number'] ?? null,
         );
     }
 

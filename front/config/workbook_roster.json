@@ -1,0 +1,34 @@
+{
+  "Students": {
+    "name": "Students",
+    "description": "One student per row. Format enrollment numbers as text to preserve leading zeros.",
+    "columns": [
+      {
+        "name": "enrollment_number",
+        "kind": "text",
+        "required": true,
+        "description": "",
+        "choices": [],
+        "ref_sheet": null,
+        "default": null,
+        "min_value": null,
+        "max_length": 50
+      },
+      {
+        "name": "name",
+        "kind": "text",
+        "required": true,
+        "description": "",
+        "choices": [],
+        "ref_sheet": null,
+        "default": null,
+        "min_value": null,
+        "max_length": 150
+      }
+    ],
+    "optional": false,
+    "keys": [
+      "enrollment_number"
+    ]
+  }
+}

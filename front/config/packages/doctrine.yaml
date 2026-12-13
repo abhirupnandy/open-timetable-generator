@@ -1,7 +1,7 @@
-# EasyAdmin registers Doctrine services. Portal pages use the Django API.
 doctrine:
     dbal:
-        driver: pdo_sqlite
-        memory: true
+        driver: pdo_pgsql
+        url: '%env(DATABASE_URL)%'
+        charset: UTF8
     orm:
         auto_mapping: false

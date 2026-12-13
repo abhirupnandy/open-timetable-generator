@@ -1,0 +1,88 @@
+<!doctype html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <title>Timetable {{ run_id }}</title>
+    <style>
+        @page { margin: 9mm 10mm 13mm; }
+        body { margin: 0; color: #182638; font: 8pt "DejaVu Sans", sans-serif; }
+        table { width: 100%; border-collapse: collapse; }
+        table.next { page-break-before: always; }
+        thead { display: table-header-group; }
+        th, td { border: 0.5pt solid #bdc8d4; padding: 2.5pt; vertical-align: top; }
+        th { background: #244a6b; color: #fff; text-align: center; }
+        th.title { text-align: left; background: #fff; color: #193854; border: 0; padding: 0 0 5pt; }
+        .title strong { display: block; font-size: 14pt; }
+        .title small { font-weight: normal; font-size: 8pt; }
+        .day { font-weight: bold; background: #ecf2f8; }
+        .lunch { background: #e9edf2; text-align: center; font-size: 6.6pt; }
+        .block { background: #eef0f2; color: #4c5561; }
+        .load { background: #fff2cc; text-align: center; }
+        .session { overflow-wrap: break-word; word-wrap: break-word; font-size: 7.2pt; line-height: 1.18; }
+        .session div + div { border-top: 0.4pt solid #a9b6c2; padding-top: 1.5pt; margin-top: 1.5pt; }
+        .session.dense { font-size: 6.8pt; line-height: 1.13; }
+        .detail { display: block; }
+        th small { font-weight: normal; font-size: 7pt; }
+    </style>
+</head>
+<body>
+{% set columns = periods|length + (lunch ? 3 : 2) %}
+{% set period_width = (86 - (lunch ? 4 : 0)) / (periods|length ?: 1) %}
+{% for sheet in sheets %}
+    <table{% if not loop.first %} class="next"{% endif %}>
+        <thead>
+        <tr><th class="title" colspan="{{ columns }}">
+            <strong>Timetable: {{ sheet.title }}</strong>
+            <small>{% if sheet.subtitle %}{{ sheet.subtitle }} · {% endif %}{{ mode|capitalize }} view · {{ sheet.sessions }} sessions · {{ sheet.weekly }} occupied periods this week</small>
+        </th></tr>
+        <tr>
+            <th style="width: 8%">Day</th>
+            {% for period in periods %}
+                <th style="width: {{ period_width }}%">
+                    P{{ period.number }}
+                    {% if period.start is defined and period.start and period.end %}<br><small>{{ period.start }}–{{ period.end }}</small>{% endif %}
+                </th>
+                {% if period.number == lunch %}<th class="lunch" style="width: 4%; color: #182638">Lunch</th>{% endif %}
+            {% endfor %}
+            <th style="width: 6%">Load</th>
+        </tr>
+        </thead>
+        <tbody>
+        {% for row in sheet.rows %}
+            <tr>
+                <td class="day">{{ row.day }}</td>
+                {% for cell in row.cells %}
+                    {% if cell.content is defined and cell.content %}
+                        <td class="session{{ cell.content|length > 2 ? ' dense' }}" colspan="{{ cell.span }}" style="background-color: {{ cell.color }}">
+                            {% for session in cell.content %}
+                                <div>
+                                    <strong>{{ session.entry.subject }}</strong>
+                                    <span class="detail">
+                                        {% if session.continued %}Continued{% endif %}
+                                        {% if mode != 'group' or session.entry.group_code != sheet.key %}
+                                            {{ session.entry.group_code }}{% if mode != 'room' %} · {% endif %}
+                                        {% endif %}
+                                        {% if mode != 'room' %}{{ session.entry.room ?: 'Online' }}{% endif %}
+                                    </span>
+                                    {% if not session.continued and mode != 'faculty' %}<span class="detail">{{ session.faculty }}</span>{% endif %}
+                                </div>
+                            {% endfor %}
+                        </td>
+                    {% elseif cell.lunch is defined %}
+                        <td class="lunch"></td>
+                    {% elseif cell.block %}
+                        <td class="block">{{ cell.block }}</td>
+                    {% else %}
+                        <td></td>
+                    {% endif %}
+                {% endfor %}
+                <td class="load">{{ row.band == 0 ? row.load : '' }}</td>
+            </tr>
+        {% endfor %}
+        </tbody>
+    </table>
+{% else %}
+    <h1>Nothing to print</h1>
+{% endfor %}
+</body>
+</html>

@@ -1,6 +1,5 @@
 {% extends 'portal/layout.html.twig' %}
 {% import 'portal/icons.html.twig' as icons %}
-{% import 'portal/password_field.html.twig' as password %}
 
 {% block content_title %}{{ id ? 'Edit account' : 'Create account' }}{% endblock %}
 {% block page_actions %}<a class="portal-button portal-button-secondary" href="{{ path('admin_accounts', {type: back_type.value}) }}">Back to accounts</a>{% endblock %}
@@ -17,14 +16,29 @@
                     <input class="portal-input" id="username" name="username" value="{{ account.username }}" maxlength="100" required autocomplete="off" spellcheck="false" autocapitalize="none">
                 </div>
                 <div class="portal-account-field">
-                    <label for="full-name">Full name <span class="portal-help">Optional</span></label>
+                    <label for="full-name">Full name</label>
                     <input class="portal-input" id="full-name" name="full_name" value="{{ account.full_name }}" maxlength="150" autocomplete="off">
                 </div>
-                <div class="portal-account-field">
-                    <label for="password">{{ id ? 'New password' : 'Password' }}</label>
-                    {{ password.input('password', 'password', 'new-password', not id, 8, 'password-hint') }}
-                    <p class="portal-help" id="password-hint">{{ id ? 'Leave blank to keep the current password. New passwords need at least 8 characters.' : 'Use at least 8 characters.' }}</p>
-                </div>
+                {% if id %}
+                    <div class="portal-account-field">
+                        <label for="keycloak-subject">Keycloak user ID</label>
+                        <input class="portal-input" id="keycloak-subject" name="keycloak_subject" value="{{ account.keycloak_subject }}" maxlength="255" required>
+                    </div>
+                {% else %}
+                    <div class="portal-account-field">
+                        <label for="account-email">Email</label>
+                        <input class="portal-input" id="account-email" name="email" type="email" maxlength="254" value="{{ account.email ?? '' }}" aria-describedby="account-email-hint">
+                        <p class="portal-help" id="account-email-hint">Faculty and students can use the name and email from their linked record.</p>
+                    </div>
+                    <div class="portal-account-field">
+                        <label for="account-password">New account password</label>
+                        <input class="portal-input" id="account-password" name="password" type="password" required maxlength="1024" autocomplete="new-password">
+                    </div>
+                    <div class="portal-account-field" data-account-types="global-admins school-admins">
+                        <label for="administrator-password">Your current Keycloak administrator password</label>
+                        <input class="portal-input" id="administrator-password" name="administrator_password" type="password" autocomplete="current-password">
+                    </div>
+                {% endif %}
             </section>
             <section class="portal-panel portal-account-panel" aria-labelledby="account-access">
                 <h2 id="account-access">{{ icons.icon('key') }} Access</h2>
@@ -36,7 +50,7 @@
                         {% endfor %}
                     </select>
                 </div>
-                <div class="portal-account-field" data-account-types="school-admins coordinators">
+                <div class="portal-account-field" data-account-types="school-admins coordinators{{ id ? '' : ' students' }}" data-optional-account-types="students">
                     <label for="school">School</label>
                     <select class="portal-select" id="school" name="school_id">
                         <option value="">Select a school</option>

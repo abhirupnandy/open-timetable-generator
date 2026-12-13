@@ -31,6 +31,16 @@ enum AccountType: string
         };
     }
 
+    public function permitsKeycloakGroup(array $groups, ?string $schoolCode): bool
+    {
+        if (!in_array('/'.$this->value, $groups, true)) {
+            return false;
+        }
+
+        return $this !== self::SchoolAdmin || ($schoolCode !== null
+            && in_array('/schools/'.$schoolCode.'/school-admins', $groups, true));
+    }
+
     public function requiresSchool(): bool
     {
         return $this === self::SchoolAdmin || $this === self::Coordinator;

@@ -1,0 +1,14 @@
+body {
+    background: #eef3f8;
+}
+
+#kc-header-wrapper {
+    color: #193854;
+    font-weight: 700;
+    letter-spacing: normal;
+    text-transform: none;
+}
+
+.login-pf-page .card-pf {
+    border-top: 4px solid #244a6b;
+}

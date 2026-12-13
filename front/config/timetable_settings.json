@@ -1,0 +1,1383 @@
+{
+  "schema": {
+    "$defs": {
+      "AvoidPeriodRule": {
+        "additionalProperties": false,
+        "properties": {
+          "period": {
+            "minimum": 1,
+            "title": "Period",
+            "type": "integer"
+          },
+          "penalty": {
+            "default": 1,
+            "minimum": 0,
+            "title": "Penalty",
+            "type": "integer"
+          },
+          "subject_types": {
+            "anyOf": [
+              {
+                "items": {
+                  "enum": [
+                    "LECTURE",
+                    "LAB",
+                    "TUTORIAL"
+                  ],
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Subject Types"
+          },
+          "days": {
+            "anyOf": [
+              {
+                "items": {
+                  "enum": [
+                    "MONDAY",
+                    "TUESDAY",
+                    "WEDNESDAY",
+                    "THURSDAY",
+                    "FRIDAY",
+                    "SATURDAY"
+                  ],
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Days"
+          }
+        },
+        "required": [
+          "period"
+        ],
+        "title": "AvoidPeriodRule",
+        "type": "object"
+      },
+      "AvoidPeriodsConfig": {
+        "additionalProperties": false,
+        "properties": {
+          "enabled": {
+            "default": true,
+            "title": "Enabled",
+            "type": "boolean"
+          },
+          "weight": {
+            "default": 0,
+            "minimum": 0,
+            "title": "Weight",
+            "type": "integer"
+          },
+          "rules": {
+            "items": {
+              "$ref": "#/$defs/AvoidPeriodRule"
+            },
+            "title": "Rules",
+            "type": "array"
+          }
+        },
+        "title": "AvoidPeriodsConfig",
+        "type": "object"
+      },
+      "BlockedSlotConfig": {
+        "additionalProperties": false,
+        "properties": {
+          "day": {
+            "enum": [
+              "MONDAY",
+              "TUESDAY",
+              "WEDNESDAY",
+              "THURSDAY",
+              "FRIDAY",
+              "SATURDAY"
+            ],
+            "title": "Day",
+            "type": "string"
+          },
+          "period": {
+            "minimum": 1,
+            "title": "Period",
+            "type": "integer"
+          },
+          "label": {
+            "default": "",
+            "title": "Label",
+            "type": "string"
+          }
+        },
+        "required": [
+          "day",
+          "period"
+        ],
+        "title": "BlockedSlotConfig",
+        "type": "object"
+      },
+      "CalendarConfig": {
+        "additionalProperties": false,
+        "properties": {
+          "days": {
+            "items": {
+              "enum": [
+                "MONDAY",
+                "TUESDAY",
+                "WEDNESDAY",
+                "THURSDAY",
+                "FRIDAY",
+                "SATURDAY"
+              ],
+              "type": "string"
+            },
+            "title": "Days",
+            "type": "array"
+          },
+          "lunch_after_period": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": 4,
+            "title": "Lunch After Period"
+          },
+          "periods": {
+            "items": {
+              "$ref": "#/$defs/PeriodConfig"
+            },
+            "title": "Periods",
+            "type": "array"
+          },
+          "blocked_slots": {
+            "items": {
+              "$ref": "#/$defs/BlockedSlotConfig"
+            },
+            "title": "Blocked Slots",
+            "type": "array"
+          }
+        },
+        "title": "CalendarConfig",
+        "type": "object"
+      },
+      "ConstraintMode": {
+        "enum": [
+          "off",
+          "soft",
+          "hard"
+        ],
+        "title": "ConstraintMode",
+        "type": "string"
+      },
+      "ConstraintsConfig": {
+        "additionalProperties": false,
+        "properties": {
+          "no_session_across_lunch": {
+            "$ref": "#/$defs/FlexibleConfig"
+          },
+          "faculty_max_consecutive": {
+            "$ref": "#/$defs/MaxConsecutiveConfig"
+          },
+          "student_max_consecutive": {
+            "$ref": "#/$defs/MaxConsecutiveConfig"
+          },
+          "max_subject_sessions_per_day": {
+            "$ref": "#/$defs/MaxSubjectSessionsPerDayConfig"
+          }
+        },
+        "title": "ConstraintsConfig",
+        "type": "object"
+      },
+      "DailyLoadConfig": {
+        "additionalProperties": false,
+        "properties": {
+          "enabled": {
+            "default": true,
+            "title": "Enabled",
+            "type": "boolean"
+          },
+          "weight": {
+            "default": 0,
+            "minimum": 0,
+            "title": "Weight",
+            "type": "integer"
+          },
+          "max_periods": {
+            "default": 4,
+            "minimum": 0,
+            "title": "Max Periods",
+            "type": "integer"
+          }
+        },
+        "title": "DailyLoadConfig",
+        "type": "object"
+      },
+      "DesignationHours": {
+        "additionalProperties": false,
+        "properties": {
+          "PROFESSOR": {
+            "anyOf": [
+              {
+                "minimum": 0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Professor"
+          },
+          "ASSOCIATE_PROFESSOR": {
+            "anyOf": [
+              {
+                "minimum": 0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Associate Professor"
+          },
+          "ASSISTANT_PROFESSOR": {
+            "anyOf": [
+              {
+                "minimum": 0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Assistant Professor"
+          },
+          "PHD_SCHOLAR": {
+            "anyOf": [
+              {
+                "minimum": 0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Phd Scholar"
+          }
+        },
+        "title": "DesignationHours",
+        "type": "object"
+      },
+      "FacultyDailySpanConfig": {
+        "additionalProperties": false,
+        "properties": {
+          "enabled": {
+            "default": true,
+            "title": "Enabled",
+            "type": "boolean"
+          },
+          "max_minutes": {
+            "default": 480,
+            "exclusiveMinimum": 0,
+            "title": "Max Minutes",
+            "type": "integer"
+          }
+        },
+        "title": "FacultyDailySpanConfig",
+        "type": "object"
+      },
+      "FacultyWeeklyCapConfig": {
+        "additionalProperties": false,
+        "properties": {
+          "enabled": {
+            "default": true,
+            "title": "Enabled",
+            "type": "boolean"
+          },
+          "hours": {
+            "$ref": "#/$defs/DesignationHours"
+          }
+        },
+        "title": "FacultyWeeklyCapConfig",
+        "type": "object"
+      },
+      "FacultyWeeklyMinimumConfig": {
+        "additionalProperties": false,
+        "properties": {
+          "enabled": {
+            "default": false,
+            "title": "Enabled",
+            "type": "boolean"
+          },
+          "hours": {
+            "$ref": "#/$defs/DesignationHours"
+          }
+        },
+        "title": "FacultyWeeklyMinimumConfig",
+        "type": "object"
+      },
+      "FlexibleConfig": {
+        "additionalProperties": false,
+        "properties": {
+          "mode": {
+            "$ref": "#/$defs/ConstraintMode",
+            "default": "off"
+          },
+          "weight": {
+            "default": 0,
+            "minimum": 0,
+            "title": "Weight",
+            "type": "integer"
+          }
+        },
+        "title": "FlexibleConfig",
+        "type": "object"
+      },
+      "HardConfig": {
+        "additionalProperties": false,
+        "properties": {
+          "faculty_daily_span": {
+            "$ref": "#/$defs/FacultyDailySpanConfig"
+          },
+          "faculty_weekly_cap": {
+            "$ref": "#/$defs/FacultyWeeklyCapConfig"
+          },
+          "faculty_weekly_minimum": {
+            "$ref": "#/$defs/FacultyWeeklyMinimumConfig"
+          },
+          "locked_sessions": {
+            "$ref": "#/$defs/ToggleConfig"
+          },
+          "group_blocked_slots": {
+            "$ref": "#/$defs/ToggleConfig"
+          },
+          "role_restrictions": {
+            "$ref": "#/$defs/RoleRestrictionsConfig"
+          }
+        },
+        "title": "HardConfig",
+        "type": "object"
+      },
+      "JointGroupConfig": {
+        "additionalProperties": false,
+        "properties": {
+          "group": {
+            "description": "Academic group code used on the assignment",
+            "minLength": 1,
+            "title": "Group",
+            "type": "string"
+          },
+          "members": {
+            "description": "Attending academic group codes",
+            "items": {
+              "type": "string"
+            },
+            "minItems": 2,
+            "title": "Members",
+            "type": "array"
+          }
+        },
+        "required": [
+          "group",
+          "members"
+        ],
+        "title": "JointGroupConfig",
+        "type": "object"
+      },
+      "MaxConsecutiveConfig": {
+        "additionalProperties": false,
+        "properties": {
+          "mode": {
+            "$ref": "#/$defs/ConstraintMode",
+            "default": "off"
+          },
+          "weight": {
+            "default": 0,
+            "minimum": 0,
+            "title": "Weight",
+            "type": "integer"
+          },
+          "max_periods": {
+            "default": 3,
+            "minimum": 1,
+            "title": "Max Periods",
+            "type": "integer"
+          }
+        },
+        "title": "MaxConsecutiveConfig",
+        "type": "object"
+      },
+      "MaxLecturesConfig": {
+        "additionalProperties": false,
+        "properties": {
+          "enabled": {
+            "default": true,
+            "title": "Enabled",
+            "type": "boolean"
+          },
+          "weight": {
+            "default": 0,
+            "minimum": 0,
+            "title": "Weight",
+            "type": "integer"
+          },
+          "max_lectures": {
+            "default": 2,
+            "minimum": 0,
+            "title": "Max Lectures",
+            "type": "integer"
+          }
+        },
+        "title": "MaxLecturesConfig",
+        "type": "object"
+      },
+      "MaxSubjectSessionsPerDayConfig": {
+        "additionalProperties": false,
+        "properties": {
+          "mode": {
+            "$ref": "#/$defs/ConstraintMode",
+            "default": "off"
+          },
+          "weight": {
+            "default": 0,
+            "minimum": 0,
+            "title": "Weight",
+            "type": "integer"
+          },
+          "max_sessions": {
+            "default": 2,
+            "minimum": 1,
+            "title": "Max Sessions",
+            "type": "integer"
+          }
+        },
+        "title": "MaxSubjectSessionsPerDayConfig",
+        "type": "object"
+      },
+      "MinFreeConfig": {
+        "additionalProperties": false,
+        "properties": {
+          "enabled": {
+            "default": true,
+            "title": "Enabled",
+            "type": "boolean"
+          },
+          "weight": {
+            "default": 0,
+            "minimum": 0,
+            "title": "Weight",
+            "type": "integer"
+          },
+          "min_free": {
+            "default": 2,
+            "minimum": 0,
+            "title": "Min Free",
+            "type": "integer"
+          }
+        },
+        "title": "MinFreeConfig",
+        "type": "object"
+      },
+      "PeriodConfig": {
+        "additionalProperties": false,
+        "properties": {
+          "number": {
+            "minimum": 1,
+            "title": "Number",
+            "type": "integer"
+          },
+          "start": {
+            "title": "Start",
+            "type": "string"
+          },
+          "end": {
+            "title": "End",
+            "type": "string"
+          }
+        },
+        "required": [
+          "number",
+          "start",
+          "end"
+        ],
+        "title": "PeriodConfig",
+        "type": "object"
+      },
+      "PreferenceRanges": {
+        "additionalProperties": false,
+        "properties": {
+          "MORNING": {
+            "items": {
+              "type": "integer"
+            },
+            "title": "Morning",
+            "type": "array"
+          },
+          "AFTERNOON": {
+            "items": {
+              "type": "integer"
+            },
+            "title": "Afternoon",
+            "type": "array"
+          },
+          "EVENING": {
+            "items": {
+              "type": "integer"
+            },
+            "title": "Evening",
+            "type": "array"
+          }
+        },
+        "title": "PreferenceRanges",
+        "type": "object"
+      },
+      "RoleRestrictionsConfig": {
+        "additionalProperties": false,
+        "description": "Allowed subject types per designation (designations not listed are unrestricted).",
+        "properties": {
+          "enabled": {
+            "default": false,
+            "title": "Enabled",
+            "type": "boolean"
+          },
+          "PROFESSOR": {
+            "anyOf": [
+              {
+                "items": {
+                  "enum": [
+                    "LECTURE",
+                    "LAB",
+                    "TUTORIAL"
+                  ],
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Professor"
+          },
+          "ASSOCIATE_PROFESSOR": {
+            "anyOf": [
+              {
+                "items": {
+                  "enum": [
+                    "LECTURE",
+                    "LAB",
+                    "TUTORIAL"
+                  ],
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Associate Professor"
+          },
+          "ASSISTANT_PROFESSOR": {
+            "anyOf": [
+              {
+                "items": {
+                  "enum": [
+                    "LECTURE",
+                    "LAB",
+                    "TUTORIAL"
+                  ],
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Assistant Professor"
+          },
+          "PHD_SCHOLAR": {
+            "anyOf": [
+              {
+                "items": {
+                  "enum": [
+                    "LECTURE",
+                    "LAB",
+                    "TUTORIAL"
+                  ],
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Phd Scholar"
+          }
+        },
+        "title": "RoleRestrictionsConfig",
+        "type": "object"
+      },
+      "RoomSizeFitConfig": {
+        "additionalProperties": false,
+        "properties": {
+          "enabled": {
+            "default": true,
+            "title": "Enabled",
+            "type": "boolean"
+          },
+          "weight": {
+            "default": 0,
+            "minimum": 0,
+            "title": "Weight",
+            "type": "integer"
+          },
+          "waste_unit": {
+            "default": 10,
+            "minimum": 1,
+            "title": "Waste Unit",
+            "type": "integer"
+          }
+        },
+        "title": "RoomSizeFitConfig",
+        "type": "object"
+      },
+      "SoftConfig": {
+        "additionalProperties": false,
+        "properties": {
+          "enabled": {
+            "default": true,
+            "title": "Enabled",
+            "type": "boolean"
+          },
+          "weight": {
+            "default": 0,
+            "minimum": 0,
+            "title": "Weight",
+            "type": "integer"
+          }
+        },
+        "title": "SoftConfig",
+        "type": "object"
+      },
+      "SoftConstraintsConfig": {
+        "additionalProperties": false,
+        "properties": {
+          "student_gaps": {
+            "$ref": "#/$defs/SoftConfig"
+          },
+          "student_min_free_periods": {
+            "$ref": "#/$defs/MinFreeConfig"
+          },
+          "subject_spreading": {
+            "$ref": "#/$defs/SoftConfig"
+          },
+          "faculty_workload_balance": {
+            "$ref": "#/$defs/SoftConfig"
+          },
+          "faculty_max_lectures_per_day": {
+            "$ref": "#/$defs/MaxLecturesConfig"
+          },
+          "faculty_time_preference": {
+            "$ref": "#/$defs/TimePreferenceConfig"
+          },
+          "avoid_periods": {
+            "$ref": "#/$defs/AvoidPeriodsConfig"
+          },
+          "faculty_gaps": {
+            "$ref": "#/$defs/SoftConfig"
+          },
+          "room_stability": {
+            "$ref": "#/$defs/SoftConfig"
+          },
+          "subject_day_spacing": {
+            "$ref": "#/$defs/SoftConfig"
+          },
+          "group_daily_load_balance": {
+            "$ref": "#/$defs/SoftConfig"
+          },
+          "parallel_batch_labs": {
+            "$ref": "#/$defs/SoftConfig"
+          },
+          "room_size_fit": {
+            "$ref": "#/$defs/RoomSizeFitConfig"
+          },
+          "faculty_compact_days": {
+            "$ref": "#/$defs/SoftConfig"
+          },
+          "consistent_subject_time": {
+            "$ref": "#/$defs/SoftConfig"
+          },
+          "faculty_daily_load": {
+            "$ref": "#/$defs/DailyLoadConfig"
+          },
+          "online_at_day_edges": {
+            "$ref": "#/$defs/SoftConfig"
+          },
+          "faculty_preferred_day_off": {
+            "$ref": "#/$defs/SoftConfig"
+          },
+          "stability_vs_previous": {
+            "$ref": "#/$defs/StabilityConfig"
+          }
+        },
+        "title": "SoftConstraintsConfig",
+        "type": "object"
+      },
+      "SolverConfig": {
+        "additionalProperties": false,
+        "properties": {
+          "max_time_seconds": {
+            "default": 120.0,
+            "exclusiveMinimum": 0,
+            "maximum": 604800,
+            "title": "Max Time Seconds",
+            "type": "number"
+          },
+          "workers": {
+            "default": 8,
+            "minimum": 1,
+            "title": "Workers",
+            "type": "integer"
+          },
+          "log_progress": {
+            "default": false,
+            "title": "Log Progress",
+            "type": "boolean"
+          },
+          "random_seed": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Random Seed"
+          }
+        },
+        "title": "SolverConfig",
+        "type": "object"
+      },
+      "StabilityConfig": {
+        "additionalProperties": false,
+        "properties": {
+          "enabled": {
+            "default": true,
+            "title": "Enabled",
+            "type": "boolean"
+          },
+          "weight": {
+            "default": 0,
+            "minimum": 0,
+            "title": "Weight",
+            "type": "integer"
+          },
+          "previous_timetable": {
+            "default": "output/timetable_master.csv",
+            "title": "Previous Timetable",
+            "type": "string"
+          },
+          "room_change_penalty": {
+            "default": 0,
+            "minimum": 0,
+            "title": "Room Change Penalty",
+            "type": "integer"
+          }
+        },
+        "title": "StabilityConfig",
+        "type": "object"
+      },
+      "TimePreferenceConfig": {
+        "additionalProperties": false,
+        "properties": {
+          "enabled": {
+            "default": true,
+            "title": "Enabled",
+            "type": "boolean"
+          },
+          "weight": {
+            "default": 0,
+            "minimum": 0,
+            "title": "Weight",
+            "type": "integer"
+          },
+          "ranges": {
+            "$ref": "#/$defs/PreferenceRanges"
+          }
+        },
+        "title": "TimePreferenceConfig",
+        "type": "object"
+      },
+      "ToggleConfig": {
+        "additionalProperties": false,
+        "properties": {
+          "enabled": {
+            "default": true,
+            "title": "Enabled",
+            "type": "boolean"
+          }
+        },
+        "title": "ToggleConfig",
+        "type": "object"
+      }
+    },
+    "additionalProperties": false,
+    "properties": {
+      "calendar": {
+        "$ref": "#/$defs/CalendarConfig"
+      },
+      "solver": {
+        "$ref": "#/$defs/SolverConfig"
+      },
+      "hard": {
+        "$ref": "#/$defs/HardConfig"
+      },
+      "constraints": {
+        "$ref": "#/$defs/ConstraintsConfig"
+      },
+      "soft": {
+        "$ref": "#/$defs/SoftConstraintsConfig"
+      },
+      "joint_groups": {
+        "items": {
+          "$ref": "#/$defs/JointGroupConfig"
+        },
+        "title": "Joint Groups",
+        "type": "array"
+      }
+    },
+    "title": "TimetableConfig",
+    "type": "object"
+  },
+  "defaults": {
+    "calendar": {
+      "days": [
+        "MONDAY",
+        "TUESDAY",
+        "WEDNESDAY",
+        "THURSDAY",
+        "FRIDAY"
+      ],
+      "lunch_after_period": 4,
+      "periods": [
+        {
+          "number": 1,
+          "start": "08:20",
+          "end": "09:20"
+        },
+        {
+          "number": 2,
+          "start": "09:25",
+          "end": "10:25"
+        },
+        {
+          "number": 3,
+          "start": "10:30",
+          "end": "11:30"
+        },
+        {
+          "number": 4,
+          "start": "11:35",
+          "end": "12:35"
+        },
+        {
+          "number": 5,
+          "start": "13:45",
+          "end": "14:45"
+        },
+        {
+          "number": 6,
+          "start": "14:50",
+          "end": "15:50"
+        },
+        {
+          "number": 7,
+          "start": "15:55",
+          "end": "16:55"
+        },
+        {
+          "number": 8,
+          "start": "17:00",
+          "end": "18:00"
+        }
+      ],
+      "blocked_slots": [
+        {
+          "day": "MONDAY",
+          "period": 6,
+          "label": "TREP"
+        }
+      ]
+    },
+    "solver": {
+      "max_time_seconds": 120.0,
+      "workers": 8,
+      "log_progress": false,
+      "random_seed": null
+    },
+    "hard": {
+      "faculty_daily_span": {
+        "enabled": true,
+        "max_minutes": 480
+      },
+      "faculty_weekly_cap": {
+        "enabled": true,
+        "hours": {
+          "PROFESSOR": 9,
+          "ASSOCIATE_PROFESSOR": 11,
+          "ASSISTANT_PROFESSOR": 13,
+          "PHD_SCHOLAR": 8
+        }
+      },
+      "faculty_weekly_minimum": {
+        "enabled": false,
+        "hours": {
+          "PROFESSOR": 6,
+          "ASSOCIATE_PROFESSOR": null,
+          "ASSISTANT_PROFESSOR": null,
+          "PHD_SCHOLAR": null
+        }
+      },
+      "locked_sessions": {
+        "enabled": true
+      },
+      "group_blocked_slots": {
+        "enabled": true
+      },
+      "role_restrictions": {
+        "enabled": false,
+        "PROFESSOR": null,
+        "ASSOCIATE_PROFESSOR": null,
+        "ASSISTANT_PROFESSOR": null,
+        "PHD_SCHOLAR": [
+          "LAB",
+          "TUTORIAL"
+        ]
+      }
+    },
+    "constraints": {
+      "no_session_across_lunch": {
+        "mode": "soft",
+        "weight": 60
+      },
+      "faculty_max_consecutive": {
+        "mode": "soft",
+        "weight": 40,
+        "max_periods": 3
+      },
+      "student_max_consecutive": {
+        "mode": "off",
+        "weight": 30,
+        "max_periods": 4
+      },
+      "max_subject_sessions_per_day": {
+        "mode": "soft",
+        "weight": 50,
+        "max_sessions": 2
+      }
+    },
+    "soft": {
+      "student_gaps": {
+        "enabled": true,
+        "weight": 100
+      },
+      "student_min_free_periods": {
+        "enabled": true,
+        "weight": 90,
+        "min_free": 2
+      },
+      "subject_spreading": {
+        "enabled": true,
+        "weight": 80
+      },
+      "faculty_workload_balance": {
+        "enabled": true,
+        "weight": 70
+      },
+      "faculty_max_lectures_per_day": {
+        "enabled": true,
+        "weight": 60,
+        "max_lectures": 2
+      },
+      "faculty_time_preference": {
+        "enabled": true,
+        "weight": 50,
+        "ranges": {
+          "MORNING": [
+            1,
+            2,
+            3,
+            4
+          ],
+          "AFTERNOON": [
+            5,
+            6,
+            7,
+            8
+          ],
+          "EVENING": [
+            7,
+            8
+          ]
+        }
+      },
+      "avoid_periods": {
+        "enabled": true,
+        "weight": 40,
+        "rules": [
+          {
+            "period": 8,
+            "penalty": 2,
+            "subject_types": null,
+            "days": null
+          },
+          {
+            "period": 1,
+            "penalty": 1,
+            "subject_types": [
+              "LAB"
+            ],
+            "days": null
+          }
+        ]
+      },
+      "faculty_gaps": {
+        "enabled": true,
+        "weight": 75
+      },
+      "room_stability": {
+        "enabled": true,
+        "weight": 30
+      },
+      "subject_day_spacing": {
+        "enabled": true,
+        "weight": 35
+      },
+      "group_daily_load_balance": {
+        "enabled": true,
+        "weight": 30
+      },
+      "parallel_batch_labs": {
+        "enabled": true,
+        "weight": 25
+      },
+      "room_size_fit": {
+        "enabled": true,
+        "weight": 10,
+        "waste_unit": 10
+      },
+      "faculty_compact_days": {
+        "enabled": false,
+        "weight": 15
+      },
+      "consistent_subject_time": {
+        "enabled": false,
+        "weight": 10
+      },
+      "faculty_daily_load": {
+        "enabled": true,
+        "weight": 30,
+        "max_periods": 4
+      },
+      "online_at_day_edges": {
+        "enabled": true,
+        "weight": 20
+      },
+      "faculty_preferred_day_off": {
+        "enabled": false,
+        "weight": 40
+      },
+      "stability_vs_previous": {
+        "enabled": false,
+        "weight": 50,
+        "previous_timetable": "output/timetable_master.csv",
+        "room_change_penalty": 0
+      }
+    },
+    "joint_groups": []
+  },
+  "soai_sample": {
+    "calendar": {
+      "days": [
+        "MONDAY",
+        "TUESDAY",
+        "WEDNESDAY",
+        "THURSDAY",
+        "FRIDAY"
+      ],
+      "lunch_after_period": 5,
+      "periods": [
+        {
+          "number": 1,
+          "start": "08:20",
+          "end": "09:20"
+        },
+        {
+          "number": 2,
+          "start": "09:25",
+          "end": "10:25"
+        },
+        {
+          "number": 3,
+          "start": "10:30",
+          "end": "11:30"
+        },
+        {
+          "number": 4,
+          "start": "11:35",
+          "end": "12:35"
+        },
+        {
+          "number": 5,
+          "start": "12:40",
+          "end": "13:40"
+        },
+        {
+          "number": 6,
+          "start": "13:45",
+          "end": "14:45"
+        },
+        {
+          "number": 7,
+          "start": "14:50",
+          "end": "15:50"
+        },
+        {
+          "number": 8,
+          "start": "15:55",
+          "end": "16:55"
+        },
+        {
+          "number": 9,
+          "start": "17:00",
+          "end": "18:00"
+        }
+      ],
+      "blocked_slots": []
+    },
+    "solver": {
+      "max_time_seconds": 20.0,
+      "workers": 8,
+      "log_progress": false,
+      "random_seed": 42
+    },
+    "hard": {
+      "faculty_daily_span": {
+        "enabled": false,
+        "max_minutes": 480
+      },
+      "faculty_weekly_cap": {
+        "enabled": false,
+        "hours": {
+          "PROFESSOR": 9,
+          "ASSOCIATE_PROFESSOR": 11,
+          "ASSISTANT_PROFESSOR": 13,
+          "PHD_SCHOLAR": 8
+        }
+      },
+      "faculty_weekly_minimum": {
+        "enabled": false,
+        "hours": {
+          "PROFESSOR": 6,
+          "ASSOCIATE_PROFESSOR": null,
+          "ASSISTANT_PROFESSOR": null,
+          "PHD_SCHOLAR": null
+        }
+      },
+      "locked_sessions": {
+        "enabled": true
+      },
+      "group_blocked_slots": {
+        "enabled": true
+      },
+      "role_restrictions": {
+        "enabled": false,
+        "PROFESSOR": null,
+        "ASSOCIATE_PROFESSOR": null,
+        "ASSISTANT_PROFESSOR": null,
+        "PHD_SCHOLAR": [
+          "LAB",
+          "TUTORIAL"
+        ]
+      }
+    },
+    "constraints": {
+      "no_session_across_lunch": {
+        "mode": "soft",
+        "weight": 60
+      },
+      "faculty_max_consecutive": {
+        "mode": "soft",
+        "weight": 40,
+        "max_periods": 3
+      },
+      "student_max_consecutive": {
+        "mode": "off",
+        "weight": 30,
+        "max_periods": 4
+      },
+      "max_subject_sessions_per_day": {
+        "mode": "soft",
+        "weight": 50,
+        "max_sessions": 2
+      }
+    },
+    "soft": {
+      "student_gaps": {
+        "enabled": true,
+        "weight": 100
+      },
+      "student_min_free_periods": {
+        "enabled": true,
+        "weight": 90,
+        "min_free": 2
+      },
+      "subject_spreading": {
+        "enabled": true,
+        "weight": 80
+      },
+      "faculty_workload_balance": {
+        "enabled": true,
+        "weight": 70
+      },
+      "faculty_max_lectures_per_day": {
+        "enabled": true,
+        "weight": 60,
+        "max_lectures": 2
+      },
+      "faculty_time_preference": {
+        "enabled": true,
+        "weight": 50,
+        "ranges": {
+          "MORNING": [
+            1,
+            2,
+            3,
+            4
+          ],
+          "AFTERNOON": [
+            5,
+            6,
+            7,
+            8
+          ],
+          "EVENING": [
+            7,
+            8
+          ]
+        }
+      },
+      "avoid_periods": {
+        "enabled": true,
+        "weight": 40,
+        "rules": [
+          {
+            "period": 8,
+            "penalty": 2,
+            "subject_types": null,
+            "days": null
+          },
+          {
+            "period": 1,
+            "penalty": 1,
+            "subject_types": [
+              "LAB"
+            ],
+            "days": null
+          }
+        ]
+      },
+      "faculty_gaps": {
+        "enabled": true,
+        "weight": 75
+      },
+      "room_stability": {
+        "enabled": true,
+        "weight": 30
+      },
+      "subject_day_spacing": {
+        "enabled": true,
+        "weight": 35
+      },
+      "group_daily_load_balance": {
+        "enabled": true,
+        "weight": 30
+      },
+      "parallel_batch_labs": {
+        "enabled": true,
+        "weight": 25
+      },
+      "room_size_fit": {
+        "enabled": true,
+        "weight": 10,
+        "waste_unit": 10
+      },
+      "faculty_compact_days": {
+        "enabled": false,
+        "weight": 15
+      },
+      "consistent_subject_time": {
+        "enabled": false,
+        "weight": 10
+      },
+      "faculty_daily_load": {
+        "enabled": true,
+        "weight": 30,
+        "max_periods": 4
+      },
+      "online_at_day_edges": {
+        "enabled": true,
+        "weight": 20
+      },
+      "faculty_preferred_day_off": {
+        "enabled": false,
+        "weight": 40
+      },
+      "stability_vs_previous": {
+        "enabled": false,
+        "weight": 50,
+        "previous_timetable": "output/timetable_master.csv",
+        "room_change_penalty": 0
+      }
+    },
+    "joint_groups": [
+      {
+        "group": "BTECH-Y1-ENV-JOINT",
+        "members": [
+          "BTECH-Y1-G2",
+          "BSC-Y1-A"
+        ]
+      }
+    ]
+  },
+  "soft_constraint_ids": {
+    "student_gaps": "S1",
+    "faculty_workload_balance": "S2",
+    "faculty_time_preference": "S3",
+    "subject_spreading": "S4",
+    "faculty_max_lectures_per_day": "S11",
+    "student_min_free_periods": "S14"
+  }
+}

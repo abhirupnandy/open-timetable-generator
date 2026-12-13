@@ -1,1 +1,0 @@
-"""Django timetable application boundary."""

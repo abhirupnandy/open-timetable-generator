@@ -12,6 +12,7 @@ final class PortalVoter extends Voter
     public const SCHOOL_TIMETABLE = 'PORTAL_SCHOOL_TIMETABLE';
     public const STAFF = 'PORTAL_STAFF';
     public const GLOBAL_ADMIN = 'PORTAL_GLOBAL_ADMIN';
+    public const ACCOUNT_CREATE = 'PORTAL_ACCOUNT_CREATE';
     public const ACCOUNT_DIRECTORY = 'PORTAL_ACCOUNT_DIRECTORY';
     public const RECORD_WRITE = 'PORTAL_RECORD_WRITE';
     public const ROOM_DELETE = 'PORTAL_ROOM_DELETE';
@@ -28,7 +29,7 @@ final class PortalVoter extends Voter
             return $subject === null || is_array($subject);
         }
         return $subject === null
-            && in_array($attribute, [self::TIMETABLE, self::SCHOOL_TIMETABLE, self::STAFF, self::GLOBAL_ADMIN], true);
+            && in_array($attribute, [self::TIMETABLE, self::SCHOOL_TIMETABLE, self::STAFF, self::GLOBAL_ADMIN, self::ACCOUNT_CREATE], true);
     }
 
     protected function voteOnAttribute(string $attribute, mixed $subject, TokenInterface $token, ?Vote $vote = null): bool
@@ -46,6 +47,7 @@ final class PortalVoter extends Voter
             self::SCHOOL_TIMETABLE => $user->role === 'FACULTY' && $user->canViewSchoolTimetables,
             self::STAFF => $staff,
             self::GLOBAL_ADMIN => $globalAdmin,
+            self::ACCOUNT_CREATE => $user->role === 'ADMIN',
             self::ROOM_DELETE => $globalAdmin || (
                 $user->role === 'ADMIN' && ($subject === null || ($subject['school_id'] ?? null) === $user->schoolId)
             ),

@@ -7,7 +7,8 @@ function displayAccountFields() {
         fieldset.hidden = !visible;
         for (const control of fieldset.querySelectorAll('input, select')) {
             control.disabled = !visible;
-            control.required = visible;
+            const optionalTypes = (fieldset.dataset.optionalAccountTypes || '').split(' ');
+            control.required = visible && !optionalTypes.includes(accountType.value);
         }
     }
 }

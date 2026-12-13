@@ -23,6 +23,9 @@ class Settings(BaseSettings):
     secret_key_file: str = "data/.secret_key"
     session_hours: int = 12
     cookie_secure: bool = False  # set TRUE when served over HTTPS
+    keycloak_issuer: str = ""
+    keycloak_client_id: str = "timetable-portal"
+    keycloak_api_audience: str = "timetable-api"
 
     # Optional SMTP settings used only when an administrator explicitly asks
     # the system to email generated faculty credentials.

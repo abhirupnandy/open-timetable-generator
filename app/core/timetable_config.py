@@ -1,6 +1,6 @@
 """Timetable constraint and solver configuration.
 
-The configuration is stored as TOML (``config/timetable.toml`` by default)
+The configuration is stored as TOML or in the shared JSON settings file
 and validated with Pydantic. Unknown keys are rejected so that typos in
 constraint names or parameters fail loudly instead of being ignored.
 
@@ -19,8 +19,10 @@ not represented here.
 from __future__ import annotations
 
 import json
+import os
 import re
 import tomllib
+from contextlib import contextmanager
 from enum import StrEnum
 from pathlib import Path
 from tempfile import NamedTemporaryFile
@@ -572,14 +574,14 @@ def parse_timetable_config(data: dict) -> TimetableConfig:
 def load_timetable_config(path: str | Path | None = None) -> TimetableConfig:
     """Load and validate a timetable configuration file.
 
-    ``path=None`` loads ``config/timetable.toml`` when it exists and falls
-    back to built-in defaults otherwise. An explicit path must exist.
+    ``path=None`` loads the shared JSON settings when present, then the TOML
+    settings, then built-in defaults. An explicit path must exist.
     """
 
     if path is None:
-        if not DEFAULT_CONFIG_PATH.exists():
+        path = _settings_path(DEFAULT_CONFIG_PATH)
+        if not path.exists():
             return TimetableConfig()
-        path = DEFAULT_CONFIG_PATH
 
     path = Path(path)
 
@@ -588,9 +590,10 @@ def load_timetable_config(path: str | Path | None = None) -> TimetableConfig:
 
     try:
         with path.open("rb") as handle:
-            data = tomllib.load(handle)
-    except tomllib.TOMLDecodeError as exc:
-        raise TimetableConfigError(f"Invalid TOML in {path}: {exc}") from exc
+            data = json.load(handle) if path.suffix == ".json" else tomllib.load(handle)
+    except (tomllib.TOMLDecodeError, json.JSONDecodeError) as exc:
+        file_format = "JSON" if path.suffix == ".json" else "TOML"
+        raise TimetableConfigError(f"Invalid {file_format} in {path}: {exc}") from exc
 
     return parse_timetable_config(data)
 
@@ -652,35 +655,63 @@ def dump_timetable_config(config: TimetableConfig) -> str:
     return "\n".join(lines) + "\n"
 
 
+def _settings_path(path: Path) -> Path:
+    if path == DEFAULT_CONFIG_PATH and path.with_suffix(".json").is_file():
+        return path.with_suffix(".json")
+    return path
+
+
+@contextmanager
+def _settings_write_lock(path: Path):
+    if path.suffix != ".json" or os.name != "posix":
+        yield
+        return
+
+    from fcntl import LOCK_EX, flock
+
+    with path.with_suffix(".json.lock").open("a", encoding="utf-8") as lock:
+        flock(lock, LOCK_EX)
+        yield
+
+
 class ConfigStore:
-    """Read/write access to one TOML config file, reloaded when it changes."""
+    """Read/write access to the timetable settings, reloaded when they change."""
 
     def __init__(self, path: str | Path = DEFAULT_CONFIG_PATH) -> None:
         self.path = Path(path)
-        self._cached: tuple[float, TimetableConfig] | None = None
+        self._cached: tuple[Path, int, TimetableConfig] | None = None
 
     def load(self) -> TimetableConfig:
-        if not self.path.exists():
+        path = _settings_path(self.path)
+        if not path.exists():
             return TimetableConfig()
-        mtime = self.path.stat().st_mtime
-        if self._cached is None or self._cached[0] != mtime:
-            self._cached = (mtime, load_timetable_config(self.path))
-        return self._cached[1]
+        mtime = path.stat().st_mtime_ns
+        if self._cached is None or self._cached[:2] != (path, mtime):
+            self._cached = (path, mtime, load_timetable_config(path))
+        return self._cached[2]
 
     def save(self, config: TimetableConfig) -> TimetableConfig:
-        self.path.parent.mkdir(parents=True, exist_ok=True)
-        with NamedTemporaryFile(
-            mode="w",
-            encoding="utf-8",
-            dir=self.path.parent,
-            prefix=f".{self.path.name}.",
-            delete=False,
-        ) as stream:
+        path = _settings_path(self.path)
+        path.parent.mkdir(parents=True, exist_ok=True)
+        with (
+            _settings_write_lock(path),
+            NamedTemporaryFile(
+                mode="w",
+                encoding="utf-8",
+                dir=path.parent,
+                prefix=f".{path.name}.",
+                delete=False,
+            ) as stream,
+        ):
             temporary = Path(stream.name)
             try:
-                stream.write(dump_timetable_config(config))
+                stream.write(
+                    config.model_dump_json(indent=2) + "\n"
+                    if path.suffix == ".json"
+                    else dump_timetable_config(config)
+                )
                 stream.close()
-                temporary.replace(self.path)
+                temporary.replace(path)
             finally:
                 temporary.unlink(missing_ok=True)
         self._cached = None

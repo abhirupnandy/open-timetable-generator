@@ -4,7 +4,8 @@
 
 {% block content_title %}Accounts{% endblock %}
 {% block page_actions %}
-    {% if can_manage %}
+    {% if can_create %}
+        <a class="portal-button portal-button-secondary" href="{{ path('admin_account_import') }}">Import accounts</a>
         <a class="portal-button portal-button-primary" href="{{ path('admin_account_new', {type: type.value}) }}">{{ icons.icon('plus', 'tw:size-4') }} Create account</a>
     {% endif %}
 {% endblock %}
