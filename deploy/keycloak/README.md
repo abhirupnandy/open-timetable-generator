@@ -6,43 +6,15 @@ Symfony uses the signed Keycloak group path and client role together with the li
 
 ## Local setup
 
-Run these commands from the repository root. Generate the local secret file once and keep it private.
+Follow the root setup guide to start Portainer, Keycloak, and both PostgreSQL containers. The project’s startup script prepares `deploy/keycloak/.env.keycloak` and `front/.env.local` on a fresh checkout. Keep both files private. Keycloak imports the `open-timetable` realm from this directory when it first starts. [Local setup](../../README.md#local-setup-on-linux)
 
-```bash
-if [ ! -e deploy/keycloak/.env.keycloak ]; then
-  (umask 077
-   printf 'KEYCLOAK_DB_PASSWORD=%s\nKEYCLOAK_ADMIN_PASSWORD=%s\nKEYCLOAK_CLIENT_SECRET=%s\n' \
-     "$(openssl rand -hex 32)" "$(openssl rand -hex 32)" "$(openssl rand -hex 32)" \
-     > deploy/keycloak/.env.keycloak)
-fi
-docker compose --env-file deploy/keycloak/.env.keycloak -f deploy/keycloak/compose.yaml up -d
-uv run --locked --env-file .env alembic upgrade head
-```
-
-In the [master administration console](http://127.0.0.1:8082/admin/master/console/), use the administrator credentials in the private file. The default name for a fresh instance is `keycloak-admin`. Keycloak imports the realm on first creation. The provisioning command below also updates an existing realm.
-
-Set the following in `front/.env.local`, keeping the client secret in the deployment's secret storage.
-
-```dotenv
-KEYCLOAK_ISSUER=http://127.0.0.1:8082/realms/open-timetable
-KEYCLOAK_CLIENT_ID=timetable-portal
-KEYCLOAK_CLIENT_SECRET=<value from deploy/keycloak/.env.keycloak>
-KEYCLOAK_API_AUDIENCE=timetable-api
-KEYCLOAK_PORTAL_URL=http://127.0.0.1:8080
-KEYCLOAK_PASSWORD_FORM=1
-```
-
-Set the portal’s PostgreSQL `DATABASE_URL`, then configure the client scopes, role groups, and account administration permissions from the repository root. Pass every school code that should use delegated accounts.
+In the [master administration console](http://127.0.0.1:8082/admin/master/console/), use the master administrator credentials in the private file. Run the provisioning command from the repository root to configure the timetable clients, roles, and authorization groups. Pass a `--school` argument for each existing school that needs delegated Keycloak account management.
 
 ```bash
 python3 deploy/keycloak/provision_groups.py --school SOAI
 ```
 
-This command uses the master administrator from `deploy/keycloak/.env.keycloak`. It writes the confidential client configuration to `front/.env.local` and prints the master administrator’s immutable user ID. On a fresh timetable database, link that administrator as follows.
-
-```bash
-php front/bin/console app:keycloak:link --create-global-admin <username> <keycloak-user-id>
-```
+This command uses the master administrator from `deploy/keycloak/.env.keycloak`. It writes the confidential client configuration to `front/.env.local` and prints the master administrator’s immutable user ID. On a fresh timetable database, use the printed username and user ID to link the administrator in Symfony. [Link the global administrator](../../README.md#6-install-symfony-dependencies-and-link-the-global-administrator)
 
 The master administrator can sign in at the same Symfony form as the school accounts. The local Symfony login uses Keycloak’s Direct Access Grants. Keycloak’s admin-console browser flow stays separate. Additional school codes can be configured with another `--school` argument.
 

@@ -1,15 +1,183 @@
 # Open Timetable Generator
 
-Open Timetable Generator schedules classes across multiple schools. Symfony serves the timetable portal and scheduling API. PostgreSQL stores the scheduling records and run history. Keycloak manages credentials and issues signed tokens through a separate PostgreSQL database. A Symfony worker starts Python when it needs to solve or validate a timetable with OR-Tools CP-SAT.
+Symfony serves the scheduling portal and API. The timetable PostgreSQL database stores scheduling data, linked account profiles, and runs. Keycloak handles sign-in, issues JWTs, and stores credentials and permissions in its own PostgreSQL database. Portainer shows the containers and their logs. Symfony runs the OR-Tools solver in a local Python worker.
 
-## Run locally
+## Local setup on Linux
 
-1. Install PHP 8.4 or later with PostgreSQL, Intl, GD, and Zip extensions, plus Composer, Node.js 22, npm, Docker Compose, and uv.
-2. Copy `.env.example` to `.env` and set the timetable PostgreSQL connection URL. Run `uv sync --locked` and `uv run --locked alembic upgrade head`.
-3. Start Keycloak and configure the Symfony portal as described in the Keycloak setup. [Keycloak setup](deploy/keycloak/README.md)
-4. Install the portal dependencies, build the assets, and run the portal and its queue worker in separate processes. [Symfony setup](front/README.md)
+Run the project commands from the repository root. The Docker services bind to loopback so you can use the browser on the same machine.
 
-The portal is available at <http://127.0.0.1:8080/>. A fresh installation needs a Keycloak user with the `ADMIN` client role linked to a global timetable profile.
+### 1. Install Docker and tmux
+
+On Fedora with DNF5, add Docker’s repository and install the engine and Compose plugin. If Docker is already installed, run the verification commands and move on.
+
+```bash
+sudo dnf install -y dnf5-plugins tmux curl python3 git
+sudo dnf config-manager addrepo --from-repofile https://download.docker.com/linux/fedora/docker-ce.repo
+sudo dnf install -y docker-ce docker-ce-cli containerd.io docker-buildx-plugin docker-compose-plugin
+sudo systemctl enable --now docker
+sudo docker run --rm hello-world
+docker compose version
+```
+
+For Ubuntu or Debian, use the matching Docker Engine installation guide and install tmux with `sudo apt install tmux`. [Fedora Docker installation](https://docs.docker.com/engine/install/fedora/) · [Ubuntu Docker installation](https://docs.docker.com/engine/install/ubuntu/) · [Debian Docker installation](https://docs.docker.com/engine/install/debian/)
+
+The commands below use Docker as your normal user. If `docker info` reports a socket permission error and you want your user to administer this Docker host, add it to the `docker` group. Sign out and back in before opening tmux so the session picks up the new group membership. The group grants root-equivalent access to the host. [Docker post-installation guide](https://docs.docker.com/engine/install/linux-postinstall/)
+
+```bash
+sudo usermod -aG docker "$USER"
+```
+
+After signing back in:
+
+```bash
+docker info >/dev/null
+tmux -V
+```
+
+### 2. Open a tmux session
+
+From the directory containing your checkout:
+
+```bash
+cd open-timetable-generator
+tmux new-session -A -s timetable
+```
+
+Run the rest of the setup in this tmux window. Press `Ctrl-b d` to detach and use `tmux attach -t timetable` to return.
+
+### 3. Start Portainer, Keycloak, and PostgreSQL
+
+```bash
+bash scripts/start_local_containers.sh
+docker ps --format 'table {{.Names}}	{{.Status}}	{{.Ports}}'
+```
+
+The script starts Portainer, the Keycloak Compose stack with its dedicated PostgreSQL database, and the separate timetable PostgreSQL container. It reuses the existing named containers and volumes and preserves values in the local environment files. On a fresh checkout it generates credentials in `.env.postgres` and `deploy/keycloak/.env.keycloak`, then prepares `.env` for Alembic and `front/.env.local` for Symfony. Keep those files private.
+
+| Service | Container | Local address |
+| --- | --- | --- |
+| Portainer CE | `portainer` | [Portainer](https://127.0.0.1:9444/) |
+| Keycloak | `open-timetable-keycloak-keycloak-1` | [Keycloak Admin Console](http://127.0.0.1:8082/admin/master/console/) |
+| Keycloak PostgreSQL | `open-timetable-keycloak-database-1` | Keycloak’s private Docker network, database `keycloak` |
+| Timetable PostgreSQL | `open-timetable-postgres` | `127.0.0.1:5432`, database `timetable` |
+| Symfony | Runs on the host in step 7 | [Timetable portal](http://127.0.0.1:8080/login) |
+
+Portainer uses the local Docker socket to inspect and control containers. Its HTTPS endpoint uses a self-signed certificate on a fresh install. [Portainer CE installation guide](https://docs.portainer.io/start/install-ce/server/docker/linux)
+
+### 4. Migrate and check the databases
+
+Install uv if it is missing, then install the Python environment and apply the timetable migrations. The solver uses Python 3.14. [uv installation guide](https://docs.astral.sh/uv/getting-started/installation/)
+
+```bash
+# Run these two lines only if uv is missing.
+curl -fsSL https://astral.sh/uv/install.sh | sh
+export PATH="$HOME/.local/bin:$PATH"
+
+uv sync --locked
+uv run --locked --env-file .env alembic upgrade head
+uv run --locked --env-file .env alembic current
+```
+
+Keycloak applies its own PostgreSQL schema migrations when it starts. The container startup script waits for both timetable PostgreSQL and the Keycloak realm endpoint. Keycloak’s data is managed by Keycloak, and Alembic uses the timetable connection in `.env`.
+
+Use these checks from the same tmux window:
+
+```bash
+docker exec open-timetable-postgres \
+  psql -U timetable -d timetable -c 'SELECT version_num FROM alembic_version;'
+
+docker exec open-timetable-keycloak-database-1 \
+  psql -U keycloak -d keycloak -c 'SELECT name FROM realm ORDER BY name;'
+
+curl -fsS http://127.0.0.1:8082/realms/open-timetable/.well-known/openid-configuration >/dev/null
+```
+
+### 5. Open the admin consoles
+
+```bash
+xdg-open https://127.0.0.1:9444/
+xdg-open http://127.0.0.1:8082/admin/master/console/
+```
+
+- **Portainer**. On first launch, create the Portainer administrator and select the **local** Docker environment. Under **Containers**, open **Logs** or **Console** for either database or Keycloak. If Portainer reports that initial setup timed out, run `docker restart portainer` and reopen it.
+- **Keycloak**. Sign in to the `master` console with the username and password in your private `deploy/keycloak/.env.keycloak`. That file holds the generated bootstrap credentials on a fresh installation. Select **open-timetable** to inspect school, coordinator, faculty, and student accounts and groups. Keep the credential file in sync if you change the master administrator credentials.
+
+### 6. Install Symfony dependencies and link the global administrator
+
+Install PHP 8.4 or later with the PostgreSQL, Intl, GD, Zip, XML, and mbstring extensions, Composer, Node.js 22 or later, and npm. On Fedora:
+
+```bash
+sudo dnf install -y php-cli php-fpm php-pgsql php-intl php-gd php-pecl-zip php-xml php-mbstring composer nodejs npm
+php -v
+node -v
+composer --version
+```
+
+Install the locked dependencies and build the portal assets:
+
+```bash
+composer install --working-dir=front
+npm --prefix front ci
+npm --prefix front run build
+```
+
+Configure the Keycloak clients, role groups, and provisioning permissions. This command writes the additional confidential client settings to `front/.env.local` and prints the current master administrator’s Keycloak user ID.
+
+```bash
+python3 deploy/keycloak/provision_groups.py
+```
+
+On a **fresh timetable database**, use the username and ID printed by that command to create the linked Symfony administrator. Run this profile creation once per administrator.
+
+```bash
+read -r -p 'Keycloak master username: ' timetable_admin_name
+read -r -p 'Keycloak master user ID: ' timetable_admin_subject
+php front/bin/console app:keycloak:link --create-global-admin \
+  "$timetable_admin_name" "$timetable_admin_subject"
+```
+
+New schools created by the Symfony sample-data seeder get Keycloak school groups and permissions automatically. When you add schools through a scheduling workbook or need to configure an existing school, pass its school code to the provisioning command before creating its login accounts:
+
+```bash
+python3 deploy/keycloak/provision_groups.py --school SOAI
+```
+
+[Keycloak groups and account setup](deploy/keycloak/README.md)
+
+### 7. Start Symfony and the worker in tmux
+
+From the repository root inside the `timetable` session, start the portal and worker in separate windows:
+
+```bash
+tmux new-window -d -t timetable: -n portal -c "$PWD/front" \
+  'php -d variables_order=EGPCS -d upload_max_filesize=20M -d post_max_size=22M -S 127.0.0.1:8080 -t public'
+tmux new-window -d -t timetable: -n solver -c "$PWD/front" \
+  'php bin/console app:timetable:work'
+tmux list-windows -t timetable
+xdg-open http://127.0.0.1:8080/login
+```
+
+If you use Symfony CLI, launch the portal window with the command below instead of starting a second web server. For large workbook uploads, configure PHP with `upload_max_filesize=20M` and `post_max_size=22M`. [Symfony CLI guide](https://symfony.com/doc/current/setup/symfony_cli.html)
+
+```bash
+tmux new-window -d -t timetable: -n portal -c "$PWD/front" \
+  'symfony server:start --port=8080 --no-tls --no-workers'
+```
+
+If the portal or solver is already active, use its existing process. Check logs with `tmux select-window -t timetable:portal` or `tmux select-window -t timetable:solver`.
+
+Sign in using your linked master Keycloak credentials. Open **Imports** to load the SoAI sample or seed a test dataset, then open **Generate** to launch a run. [Symfony portal guide](front/README.md)
+
+### Stop and resume the local stack
+
+Stop the portal and solver by pressing `Ctrl-c` in their tmux windows. Stop the Docker services with:
+
+```bash
+docker compose --env-file deploy/keycloak/.env.keycloak -f deploy/keycloak/compose.yaml stop
+docker stop portainer open-timetable-postgres
+```
+
+The named Docker volumes preserve both databases and the Portainer configuration across stops. Run `bash scripts/start_local_containers.sh` to start the containers again. Use `docker logs open-timetable-keycloak-keycloak-1` and `docker logs open-timetable-postgres` to troubleshoot startup.
 
 ## Scheduling workflow
 

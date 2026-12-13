@@ -4,25 +4,9 @@ Symfony serves the portal and the scheduling API. Keycloak manages login and iss
 
 ## Run locally
 
-Set up the timetable database and Keycloak first. Create a dedicated `front/.env.local` with an installation-specific `APP_SECRET`, the timetable `DATABASE_URL`, and the Keycloak issuer, confidential client secret, client ID, and API audience. Start with the Symfony-hosted login form enabled. [Project setup](../README.md#run-locally) [Keycloak setup](../deploy/keycloak/README.md)
+Follow the root README to start the Docker services, migrate PostgreSQL, bootstrap your Keycloak administrator, and launch the portal and worker in tmux. The startup script prepares the private Symfony environment in `front/.env.local`. [Local setup](../README.md#local-setup-on-linux) · [Keycloak setup](../deploy/keycloak/README.md)
 
-In the portal directory, install dependencies and start the web process.
-
-```bash
-cd front
-composer install
-npm ci
-npm run build
-php -d variables_order=EGPCS -d upload_max_filesize=20M -d post_max_size=22M -S 127.0.0.1:8080 -t public
-```
-
-From `front/` in another terminal, start the queue worker.
-
-```bash
-php bin/console app:timetable:work
-```
-
-Open <http://127.0.0.1:8080/>. The worker defaults to the repository's `.venv/bin/python`. Set `TIMETABLE_PYTHON` or `TIMETABLE_OUTPUT_DIR` in `front/.env.local` if the deployment uses different paths.
+The portal is available at <http://127.0.0.1:8080/>. The worker defaults to the repository’s `.venv/bin/python`. Set `TIMETABLE_PYTHON` or `TIMETABLE_OUTPUT_DIR` in `front/.env.local` if the deployment uses different paths.
 
 ## Timetable workspace
 
