@@ -57,7 +57,7 @@ Symfony voters authorize the portal pages and control which links appear in the 
 
 Global admins can open **Imports** to download a blank template or sample workbook, export current scheduling records, and upload a replacement workbook. The workspace shows current record totals, successful import counts, and validation issues by sheet, row, and field.
 
-The **Sample data seeder** tab adds fictional scheduling records alongside existing data. Set a new dataset prefix, school and group counts, subjects, students, and weekly sessions. The generator uses every room type and adds groups with lab batches. Choose four or more subjects per school for the full mix of subject types, delivery modes, faculty designations, and time preferences. Symfony validates and writes the generated records through the workbook importer.
+The **Sample data seeder** tab adds fictional scheduling records alongside existing data. Set a new dataset prefix, school and group counts, subjects, students, and weekly sessions. The generator uses every room type and adds groups with lab batches. Choose four or more subjects per school for the full mix of subject types, delivery modes, faculty designations, and time preferences. Symfony validates the rows and configures a Keycloak group and delegated permissions for each seeded school before committing the workbook data. Enter your current Keycloak administrator password to run the seeder. Faculty and student logins can be added separately from **Accounts**.
 
 ## School records
 

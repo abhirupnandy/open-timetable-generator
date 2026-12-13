@@ -76,13 +76,36 @@ def test_symfony_processes_a_postgresql_solver_job(postgres_schema, tmp_path):
                 };
                 $format = new App\Timetable\WorkbookFormat(getcwd());
                 $data = new App\Timetable\WorkbookData($db, $format, $authorization);
-                $seed = (new App\Timetable\WorkbookSeeder($data, getcwd()))->seed([
+                $seeder = new App\Timetable\WorkbookSeeder($data, getcwd());
+                $options = [
                     'prefix' => 'CUTOVER', 'schools' => 1, 'groups_per_school' => 1,
                     'subjects_per_school' => 4, 'students_per_group' => 0,
-                ]);
-                if (!$seed['ok'] || $seed['counts']['Groups'] !== 2) {
+                ];
+                $configured = [];
+                $seed = $seeder->seed($options, static function (array $codes) use (&$configured) {
+                    $configured = $codes;
+                    return static function (): void {
+                        throw new RuntimeException('Unexpected Keycloak rollback.');
+                    };
+                });
+                if (!$seed['ok'] || $seed['counts']['Groups'] !== 2
+                    || $seed['counts']['KeycloakSchools'] !== 1
+                    || $configured !== ['CUTOVER-S01']) {
                     fwrite(STDERR, json_encode($seed));
                     exit(3);
+                }
+                try {
+                    $seeder->seed(['prefix' => 'ROLLBACK'] + $options, static function (): never {
+                        throw new RuntimeException('Keycloak unavailable');
+                    });
+                    exit(5);
+                } catch (RuntimeException $error) {
+                    $saved = $db->fetchOne(
+                        'SELECT id FROM schools WHERE code = ?', ['ROLLBACK-S01'],
+                    );
+                    if ($error->getMessage() !== 'Keycloak unavailable' || $saved) {
+                        throw $error;
+                    }
                 }
                 $roster = new App\Timetable\StudentRoster($format, $db, $authorization);
                 $rosterPath = dirname($argv[2]).'/roster.xlsx';

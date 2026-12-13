@@ -26,7 +26,7 @@ final readonly class WorkbookSeeder
         return json_decode(file_get_contents($this->directory.'/config/workbook_seed.json'), true, flags: JSON_THROW_ON_ERROR);
     }
 
-    public function seed(array $values): array
+    public function seed(array $values, ?\Closure $synchronize = null): array
     {
         $issues = [];
         foreach ($this->fields() as $key => $field) {
@@ -92,7 +92,12 @@ final readonly class WorkbookSeeder
             }
         }
 
-        return $this->workbook->save($rows, false);
+        $result = $this->workbook->save($rows, false, $synchronize);
+        if ($synchronize !== null && $result['ok']) {
+            $result['counts']['KeycloakSchools'] = count($schools);
+        }
+
+        return $result;
     }
 
     private function groups(array &$rows, string $school, string $course, array $values): array

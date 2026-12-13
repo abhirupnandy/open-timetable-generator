@@ -164,6 +164,8 @@ def prepare_app_realm(keycloak: Keycloak, schools: list[str]) -> None:
         "logic": "POSITIVE",
         "groups": [{"id": groups["school-admins"]["id"], "extendChildren": False}],
     })
+    contract = Path(__file__).resolve().parents[2] / "front/config/keycloak_school_permissions.json"
+    permissions_config = json.loads(contract.read_text())
     for code in schools:
         school = keycloak.group(APP_REALM, code, school_root)
         administrators = keycloak.group(APP_REALM, "school-admins", school)
@@ -179,16 +181,14 @@ def prepare_app_realm(keycloak: Keycloak, schools: list[str]) -> None:
             "policies": [school_admin_policy, school_policy],
             "decisionStrategy": "UNANIMOUS",
         }
-        keycloak.authorization_rule(server, "permission/scope", base | {
-            "name": f"timetable-{code}-manage-school-users",
-            "resources": [school["id"]],
-            "scopes": ["view", "view-members", "manage-members", "manage-membership-of-members"],
-        })
-        keycloak.authorization_rule(server, "permission/scope", base | {
-            "name": f"timetable-{code}-manage-account-memberships",
-            "resources": [accounts["id"]],
-            "scopes": ["view", "view-members", "manage-members", "manage-membership"],
-        })
+        groups = {"school": school, "accounts": accounts, "school-admins": administrators}
+        for permission in permissions_config:
+            keycloak.authorization_rule(server, "permission/scope", base | {
+                "name": f"timetable-{code}-{permission['suffix']}",
+                "resources": [groups[permission["group"]]["id"]],
+                "scopes": permission["scopes"],
+            })
+
 
 
 def prepare_master(keycloak: Keycloak, username: str, audience: str) -> tuple[str, str]:

@@ -1,0 +1,17 @@
+[
+  {
+    "suffix": "manage-school-users",
+    "group": "school",
+    "scopes": ["view", "view-members", "manage-members", "manage-membership-of-members"]
+  },
+  {
+    "suffix": "manage-account-memberships",
+    "group": "accounts",
+    "scopes": ["view", "view-members", "manage-members", "manage-membership"]
+  },
+  {
+    "suffix": "view-school-administrators",
+    "group": "school-admins",
+    "scopes": ["view", "view-members"]
+  }
+]

@@ -46,6 +46,8 @@ php front/bin/console app:keycloak:link --create-global-admin <username> <keyclo
 
 The master administrator can sign in at the same Symfony form as the school accounts. The local Symfony login uses Keycloak’s Direct Access Grants. Keycloak’s admin-console browser flow stays separate. Additional school codes can be configured with another `--school` argument.
 
+The Symfony **Sample data seeder** configures the new schools' Keycloak groups and permissions during the seed. The seed form uses the current master administrator password for that request. For existing school codes, use the provisioning command with the corresponding `--school` options.
+
 In Symfony, open **Accounts → Create account** or **Import accounts**. Give each new account a username and initial password. Faculty and student names and email addresses can come from existing scheduling records. Other school accounts need a name and email address. Global administrators must enter their own master password to create global or school administrator accounts. School administrators can create coordinators, faculty, and students for their school. New account passwords go directly to Keycloak.
 
 Open [Symfony sign-in](http://127.0.0.1:8080/login). The password form uses Keycloak Direct Access Grants, which require users to finish temporary-password changes and other required actions through Keycloak before signing in. A linked account's password changes are handled through the Keycloak account console.

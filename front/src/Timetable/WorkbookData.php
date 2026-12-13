@@ -35,15 +35,16 @@ final readonly class WorkbookData
         return $issues ? ['ok' => false, 'issues' => $issues] : $this->save($records, true);
     }
 
-    public function save(array $records, bool $replace): array
+    public function save(array $records, bool $replace, ?\Closure $synchronize = null): array
     {
         $this->requireAdmin();
         [$records, $issues] = $this->validate($records);
         if ($issues) {
             return ['ok' => false, 'issues' => $issues];
         }
+        $rollback = null;
         try {
-            $this->db->transactional(function () use ($records, $replace): void {
+            $this->db->transactional(function () use ($records, $replace, $synchronize, &$rollback): void {
                 $this->db->executeQuery('SELECT pg_advisory_xact_lock(?)', [RecordCleanup::SCHEDULING_LOCK]);
                 if ($this->db->fetchOne("SELECT 1 FROM timetable_runs WHERE status = 'running' LIMIT 1")) {
                     throw new \InvalidArgumentException('Finish or cancel the active timetable run before changing workbook data.');
@@ -73,12 +74,20 @@ final readonly class WorkbookData
                     }
                 }
                 $this->related($records, $ids);
+                if ($synchronize !== null) {
+                    $rollback = $synchronize(array_column($records['Schools'], 'code'));
+                }
             });
+            $rollback = null;
         } catch (\InvalidArgumentException $error) {
             return ['ok' => false, 'issues' => [WorkbookFormat::issue('Schools', null, 'code', $error->getMessage())]];
         } catch (ConstraintViolationException) {
             return ['ok' => false, 'issues' => [WorkbookFormat::issue('(database)', null, null,
                 'A duplicate value or invalid relationship prevented the import. Check the workbook and existing data.')]];
+        } finally {
+            if ($rollback !== null) {
+                $rollback();
+            }
         }
 
         return ['ok' => true, 'counts' => array_map('count', $records), 'issues' => []];

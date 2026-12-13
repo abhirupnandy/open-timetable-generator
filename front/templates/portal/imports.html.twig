@@ -29,7 +29,7 @@
         </section>
     {% endif %}
     {% if report %}
-        {% set report_labels = {StudentMemberships: 'Student memberships', RoomAllocations: 'Room allocations', GroupBlockedSlots: 'Group blocked slots', SessionLocks: 'Session locks'} %}
+        {% set report_labels = {StudentMemberships: 'Student memberships', RoomAllocations: 'Room allocations', GroupBlockedSlots: 'Group blocked slots', SessionLocks: 'Session locks', KeycloakSchools: 'Schools configured in Keycloak'} %}
         <section class="portal-alert portal-import-report" aria-labelledby="import-report-heading">
             <h2 id="import-report-heading">{{ tab == 'seeder' ? 'Sample dataset added' : (tab == 'roster' ? 'Student roster imported' : 'Workbook imported') }}</h2>
             <dl class="portal-run-facts">
@@ -55,7 +55,34 @@
                                 <label class="portal-label" for="seed-{{ name }}">{{ field.title }}</label>
                                 <input class="portal-input" id="seed-{{ name }}" name="{{ name }}" value="{{ seed_values[name] }}" required
                                     {% if field.type == 'integer' %}type="number" min="{{ field.minimum }}" max="{{ field.maximum }}" step="1"
-                                    {% elseif tab == 'roster' %}
+                                    {% else %}type="text" pattern="{{ field.pattern }}" maxlength="{{ field.maxLength }}" spellcheck="false" autocomplete="off"{% endif %}
+                                    {% if field.description is defined or field.type == 'integer' %}aria-describedby="seed-{{ name }}-hint"{% endif %}>
+                                {% if field.description is defined or field.type == 'integer' %}
+                                    <p class="portal-help" id="seed-{{ name }}-hint">{% if field.type == 'integer' %}{{ field.minimum }}–{{ field.maximum }}.{% endif %}{% if field.description is defined %} {{ field.description }}{% endif %}</p>
+                                {% endif %}
+                            </div>
+                        {% endfor %}
+                    </div>
+                    <div class="portal-import-seed-field">
+                        <label class="portal-label" for="seed-administrator-password">Current Keycloak administrator password</label>
+                        <input class="portal-input" id="seed-administrator-password" name="administrator_password"
+                            type="password" autocomplete="current-password" aria-describedby="seed-keycloak-hint" required>
+                        <p class="portal-help" id="seed-keycloak-hint">Authorizes creation of the seeded schools’ Keycloak groups and permissions.</p>
+                    </div>
+                    <button class="portal-button portal-button-primary" type="submit">Run seeder</button>
+                </form>
+            </section>
+            <aside class="portal-panel portal-import-panel" aria-labelledby="seed-records-heading">
+                <h2 id="seed-records-heading">Generated records</h2>
+                <ul class="portal-import-notes">
+                    <li>Each school gets a classroom, lecture hall, computer lab, and special lab.</li>
+                    <li>The mix includes lectures, labs, tutorials, and in-person, online, and flexible delivery. Four subjects give one school the full mix of faculty designations and time preferences.</li>
+                    <li>Students enroll in batches for lab sessions and attend their parent group for lectures and tutorials. Larger workloads are split between instructors.</li>
+                    <li>Multiple schools share room inventory through allocations. Use a fresh prefix for each dataset.</li>
+                </ul>
+            </aside>
+        </div>
+    {% elseif tab == 'roster' %}
         <section class="portal-panel portal-import-panel">
             <h2>Import a student roster</h2>
             <p><a href="{{ path('admin_student_roster_template') }}">Download the student roster template</a></p>
@@ -103,27 +130,6 @@
                 <button class="portal-button portal-button-primary" type="submit">Import student roster</button>
             </form>
         </section>
-    {% else %}type="text" pattern="{{ field.pattern }}" maxlength="{{ field.maxLength }}" spellcheck="false" autocomplete="off"{% endif %}
-                                    {% if field.description is defined or field.type == 'integer' %}aria-describedby="seed-{{ name }}-hint"{% endif %}>
-                                {% if field.description is defined or field.type == 'integer' %}
-                                    <p class="portal-help" id="seed-{{ name }}-hint">{% if field.type == 'integer' %}{{ field.minimum }}–{{ field.maximum }}.{% endif %}{% if field.description is defined %} {{ field.description }}{% endif %}</p>
-                                {% endif %}
-                            </div>
-                        {% endfor %}
-                    </div>
-                    <button class="portal-button portal-button-primary" type="submit">Run seeder</button>
-                </form>
-            </section>
-            <aside class="portal-panel portal-import-panel" aria-labelledby="seed-records-heading">
-                <h2 id="seed-records-heading">Generated records</h2>
-                <ul class="portal-import-notes">
-                    <li>Each school gets a classroom, lecture hall, computer lab, and special lab.</li>
-                    <li>The mix includes lectures, labs, tutorials, and in-person, online, and flexible delivery. Four subjects give one school the full mix of faculty designations and time preferences.</li>
-                    <li>Students enroll in batches for lab sessions and attend their parent group for lectures and tutorials. Larger workloads are split between instructors.</li>
-                    <li>Multiple schools share room inventory through allocations. Use a fresh prefix for each dataset.</li>
-                </ul>
-            </aside>
-        </div>
     {% else %}
         <div class="portal-import-layout">
             <section class="portal-panel portal-import-panel" aria-labelledby="workbook-import-heading">

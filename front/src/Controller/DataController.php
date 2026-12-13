@@ -2,6 +2,7 @@
 
 namespace App\Controller;
 
+use App\Security\KeycloakSchoolProvisioning;
 use App\Security\PortalVoter;
 use App\Timetable\SchedulingOverview;
 use App\Timetable\StudentRoster;
@@ -21,7 +22,7 @@ final class DataController extends AbstractController
     #[AdminRoute('/imports', 'imports', options: ['methods' => ['GET', 'POST']])]
     #[AdminRoute('/workbooks', 'workbooks', options: ['methods' => ['GET', 'POST']])]
     #[IsGranted(PortalVoter::GLOBAL_ADMIN)]
-    public function imports(Request $request, WorkbookData $workbook, WorkbookSeeder $seeder, SchedulingOverview $overview, StudentRoster $roster, TimetableService $timetable): Response
+    public function imports(Request $request, WorkbookData $workbook, WorkbookSeeder $seeder, SchedulingOverview $overview, StudentRoster $roster, TimetableService $timetable, KeycloakSchoolProvisioning $keycloak): Response
     {
         $tab = $request->query->getString('tab', 'workbook');
         if (!in_array($tab, ['workbook', 'seeder', 'roster'], true)) {
@@ -34,6 +35,8 @@ final class DataController extends AbstractController
         $error = null;
         $errorKind = 'error';
         if ($request->isMethod('POST')) {
+            $administratorPassword = $tab === 'seeder' ? $request->request->getString('administrator_password') : '';
+            $request->request->remove('administrator_password');
             if (!$this->isCsrfTokenValid($tab, $request->request->getString('_token'))) {
                 throw $this->createAccessDeniedException('The import form expired.');
             }
@@ -46,7 +49,8 @@ final class DataController extends AbstractController
                         $number = $schema['type'] === 'integer' ? filter_var($value, FILTER_VALIDATE_INT) : false;
                         $payload[$name] = $number === false ? $value : $number;
                     }
-                    $result = $seeder->seed($payload);
+                    $result = $seeder->seed($payload,
+                        static fn (array $codes): \Closure => $keycloak->synchronize($codes, $administratorPassword));
                 } elseif ($tab === 'roster') {
                     $file = $request->files->get('workbook');
                     if (!$file instanceof UploadedFile || !$file->isValid() || $file->getSize() > 20 * 1024 * 1024) {
@@ -76,7 +80,7 @@ final class DataController extends AbstractController
                 }
                 if ($result['ok'] ?? false) {
                     $request->getSession()->set($sessionKey, $result['counts']);
-                    $this->addFlash('success', match ($tab) { 'seeder' => 'Sample dataset added.', 'roster' => 'Student roster imported.', default => 'Workbook imported.' });
+                    $this->addFlash('success', match ($tab) { 'seeder' => 'Sample dataset and Keycloak school permissions added.', 'roster' => 'Student roster imported.', default => 'Workbook imported.' });
 
                     return $this->redirectToRoute('admin_imports', ['tab' => $tab], Response::HTTP_SEE_OTHER);
                 }
