@@ -6,7 +6,7 @@ Symfony uses the signed Keycloak group path and client role together with the li
 
 ## Local setup
 
-Follow the root setup guide to start Portainer, Keycloak, and both PostgreSQL containers. The project’s startup script prepares `deploy/keycloak/.env.keycloak` and `front/.env.local` on a fresh checkout. Keep both files private. Keycloak imports the `open-timetable` realm from this directory when it first starts. [Local setup](../../README.md#local-setup-on-linux)
+Follow the root setup guide to start Portainer, Keycloak, and both PostgreSQL containers. The project’s startup script prepares `deploy/keycloak/.env.keycloak` and `front/.env.local` on a fresh checkout. Keep both files private. Keycloak imports the `open-timetable` realm from this directory when it first starts. [Ubuntu and Fedora local setup](../../README.md#local-setup-on-ubuntu-and-fedora)
 
 In the [master administration console](http://127.0.0.1:8082/admin/master/console/), use the master administrator credentials in the private file. Run the provisioning command from the repository root to configure the timetable clients, roles, and authorization groups. Pass a `--school` argument for each existing school that needs delegated Keycloak account management.
 

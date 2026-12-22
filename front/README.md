@@ -4,7 +4,7 @@ Symfony serves the portal and the scheduling API. Keycloak manages login and iss
 
 ## Run locally
 
-Follow the root README to start the Docker services, migrate PostgreSQL, bootstrap your Keycloak administrator, and launch the portal and worker in tmux. The startup script prepares the private Symfony environment in `front/.env.local`. [Local setup](../README.md#local-setup-on-linux) · [Keycloak setup](../deploy/keycloak/README.md)
+Follow the root README to start the Docker services, migrate PostgreSQL, bootstrap your Keycloak administrator, and launch the portal and worker in tmux. The startup script prepares the private Symfony environment in `front/.env.local`. [Ubuntu and Fedora local setup](../README.md#local-setup-on-ubuntu-and-fedora) · [Keycloak setup](../deploy/keycloak/README.md)
 
 The portal is available at <http://127.0.0.1:8080/>. The worker defaults to the repository’s `.venv/bin/python`. Set `TIMETABLE_PYTHON` or `TIMETABLE_OUTPUT_DIR` in `front/.env.local` if the deployment uses different paths.
 

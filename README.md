@@ -2,13 +2,13 @@
 
 Symfony serves the scheduling portal and API. The timetable PostgreSQL database stores scheduling data, linked account profiles, and runs. Keycloak handles sign-in, issues JWTs, and stores credentials and permissions in its own PostgreSQL database. Portainer shows the containers and their logs. Symfony runs the OR-Tools solver in a local Python worker.
 
-## Local setup on Linux
+## Local setup on Ubuntu and Fedora
 
 Run the project commands from the repository root. The Docker services bind to loopback so you can use the browser on the same machine.
 
 ### 1. Install Docker and tmux
 
-On Fedora with DNF5, add Docker’s repository and install the engine and Compose plugin. If Docker is already installed, run the verification commands and move on.
+On Fedora with DNF5, add Docker’s repository and install the engine and Compose plugin:
 
 ```bash
 sudo dnf install -y dnf5-plugins tmux curl python3 git
@@ -19,7 +19,30 @@ sudo docker run --rm hello-world
 docker compose version
 ```
 
-For Ubuntu or Debian, use the matching Docker Engine installation guide and install tmux with `sudo apt install tmux`. [Fedora Docker installation](https://docs.docker.com/engine/install/fedora/) · [Ubuntu Docker installation](https://docs.docker.com/engine/install/ubuntu/) · [Debian Docker installation](https://docs.docker.com/engine/install/debian/)
+On Ubuntu 24.04 or 26.04, install Docker Engine from Docker’s APT repository:
+
+```bash
+sudo apt update
+sudo apt install -y ca-certificates curl gnupg tmux python3 git
+sudo install -m 0755 -d /etc/apt/keyrings
+sudo curl -fsSL https://download.docker.com/linux/ubuntu/gpg -o /etc/apt/keyrings/docker.asc
+sudo chmod a+r /etc/apt/keyrings/docker.asc
+sudo tee /etc/apt/sources.list.d/docker.sources >/dev/null <<EOF
+Types: deb
+URIs: https://download.docker.com/linux/ubuntu
+Suites: $(. /etc/os-release && echo "${UBUNTU_CODENAME:-$VERSION_CODENAME}")
+Components: stable
+Architectures: $(dpkg --print-architecture)
+Signed-By: /etc/apt/keyrings/docker.asc
+EOF
+sudo apt update
+sudo apt install -y docker-ce docker-ce-cli containerd.io docker-buildx-plugin docker-compose-plugin
+sudo systemctl enable --now docker
+sudo docker run --rm hello-world
+docker compose version
+```
+
+If Docker is already installed, run the verification commands and move on. See the official [Fedora Docker guide](https://docs.docker.com/engine/install/fedora/) or [Ubuntu Docker guide](https://docs.docker.com/engine/install/ubuntu/) for other supported releases and architectures.
 
 The commands below use Docker as your normal user. If `docker info` reports a socket permission error and you want your user to administer this Docker host, add it to the `docker` group. Sign out and back in before opening tmux so the session picks up the new group membership. The group grants root-equivalent access to the host. [Docker post-installation guide](https://docs.docker.com/engine/install/linux-postinstall/)
 
@@ -27,7 +50,7 @@ The commands below use Docker as your normal user. If `docker info` reports a so
 sudo usermod -aG docker "$USER"
 ```
 
-After signing back in:
+After signing back in, verify Docker and tmux:
 
 ```bash
 docker info >/dev/null
@@ -104,7 +127,9 @@ xdg-open http://127.0.0.1:8082/admin/master/console/
 
 ### 6. Install Symfony dependencies and link the global administrator
 
-Install PHP 8.4 or later with the PostgreSQL, Intl, GD, Zip, XML, and mbstring extensions, Composer, Node.js 22 or later, and npm. On Fedora:
+Install PHP 8.4 or later with the PostgreSQL, Intl, GD, Zip, XML, and mbstring extensions, Composer, Node.js 22 or later, and npm.
+
+On Fedora:
 
 ```bash
 sudo dnf install -y php-cli php-fpm php-pgsql php-intl php-gd php-pecl-zip php-xml php-mbstring composer nodejs npm
@@ -112,6 +137,34 @@ php -v
 node -v
 composer --version
 ```
+
+On Ubuntu 24.04, add the PHP package archive for PHP 8.4 and NodeSource for Node.js 22, then install the portal dependencies:
+
+```bash
+sudo apt update
+sudo apt install -y software-properties-common ca-certificates curl gnupg
+sudo add-apt-repository -y ppa:ondrej/php
+curl -fsSL https://deb.nodesource.com/setup_22.x | sudo -E bash -
+sudo apt update
+sudo apt install -y php8.4-cli php8.4-fpm php8.4-pgsql php8.4-intl php8.4-gd \
+  php8.4-zip php8.4-xml php8.4-mbstring composer nodejs
+php -v
+node -v
+composer --version
+```
+
+Ubuntu 26.04 provides PHP 8.5 and Node.js 22 in its standard repositories. Install the matching packages with:
+
+```bash
+sudo apt update
+sudo apt install -y php-cli php-fpm php-pgsql php-intl php-gd php-zip php-xml \
+  php-mbstring composer nodejs npm
+php -v
+node -v
+composer --version
+```
+
+Confirm PHP is at least 8.4 and Node.js is at least 22 before continuing. The PHP PPA currently targets earlier Ubuntu releases; use the distro packages on Ubuntu 26.04. [Ubuntu Docker installation](https://docs.docker.com/engine/install/ubuntu/) · [NodeSource Node.js installation](https://github.com/nodesource/distributions#installation-instructions) · [Ondřej PHP packages](https://launchpad.net/~ondrej/+archive/ubuntu/php)
 
 Install the locked dependencies and build the portal assets:
 
