@@ -81,7 +81,7 @@
                         {% for period in grid.columns %}
                             {% if period %}
                                 <th scope="col">
-                                    P{{ period.number }}{% if period.start and period.end %}<small>{{ period.start }}–{{ period.end }}</small>{% endif %}
+                                    P{{ period.number }}{% if period.number == schedule.staggered_lunch_period %}<small>Staggered lunch option</small>{% endif %}{% if period.start and period.end %}<small>{{ period.start }}–{{ period.end }}</small>{% endif %}
                                 </th>
                             {% else %}
                                 <th class="portal-grid-lunch" scope="col">Lunch</th>

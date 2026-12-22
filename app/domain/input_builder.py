@@ -121,6 +121,9 @@ def build_timetable_input(
             mode=getattr(assignment.mode, "value", assignment.mode),
             required_room_type=assignment.required_room_type,
             allow_across_lunch=bool(getattr(assignment, "allow_across_lunch", False)),
+            allow_during_staggered_lunch=bool(
+                getattr(assignment, "allow_during_staggered_lunch", False)
+            ),
         )
     )
 
@@ -174,6 +177,13 @@ def build_timetable_input(
         rooms=rooms,
         period_times=calendar.period_times if calendar_matches else None,
         lunch_after_period=lunch_after_period,
+        staggered_lunch_period=(
+            calendar.staggered_lunch_period
+            if calendar_matches
+            and calendar.staggered_lunch_period is not None
+            and calendar.staggered_lunch_period <= periods_per_day
+            else None
+        ),
         blocked_slots=blocked_slots,
         group_blocked_slots=group_blocked_slots,
         session_locks=session_locks,

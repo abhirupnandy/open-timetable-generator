@@ -27,7 +27,8 @@ final readonly class RecordEditor
         'faculty' => ['employee_id', 'name', 'email', 'school_id', 'designation', 'time_preference', 'preferred_day_off', 'allowed_days'],
         'rooms' => ['code', 'name', 'room_type', 'school_id', 'capacity', 'is_shared'],
         'assignments' => ['subject_id', 'course_id', 'academic_group_id', 'faculty_id', 'sessions_per_week',
-            'duration_periods', 'mode', 'required_room_type', 'allow_across_lunch'],
+            'duration_periods', 'mode', 'required_room_type', 'allow_across_lunch',
+            'allow_during_staggered_lunch'],
     ];
 
     public function __construct(

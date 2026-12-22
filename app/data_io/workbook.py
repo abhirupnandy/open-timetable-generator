@@ -510,6 +510,7 @@ def export_rows(db: Session) -> dict[str, list[dict[str, object]]]:
                 "mode": value(item.mode),
                 "required_room_type": item.required_room_type,
                 "allow_across_lunch": item.allow_across_lunch,
+                "allow_during_staggered_lunch": item.allow_during_staggered_lunch,
                 "is_active": item.is_active,
             }
             for item in assignments

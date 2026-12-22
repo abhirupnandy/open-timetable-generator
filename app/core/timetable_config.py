@@ -118,6 +118,7 @@ def _default_periods() -> list[PeriodConfig]:
         ("09:25", "10:25"),
         ("10:30", "11:30"),
         ("11:35", "12:35"),
+        ("12:40", "13:40"),
         ("13:45", "14:45"),
         ("14:50", "15:50"),
         ("15:55", "16:55"),
@@ -134,12 +135,16 @@ class CalendarConfig(_Strict):
         default_factory=lambda: ["MONDAY", "TUESDAY", "WEDNESDAY", "THURSDAY", "FRIDAY"]
     )
     lunch_after_period: int | None = 4
+    staggered_lunch_period: int | None = None
     periods: list[PeriodConfig] = Field(default_factory=_default_periods)
     blocked_slots: list[BlockedSlotConfig] = Field(
-        default_factory=lambda: [BlockedSlotConfig(day="MONDAY", period=6, label="TREP")]
+        default_factory=lambda: [BlockedSlotConfig(day="MONDAY", period=7, label="TREP")]
     )
 
     _lunch_none = field_validator("lunch_after_period", mode="before")(
+        classmethod(lambda cls, value: _none_sentinel(value))
+    )
+    _staggered_lunch_none = field_validator("staggered_lunch_period", mode="before")(
         classmethod(lambda cls, value: _none_sentinel(value))
     )
 
@@ -171,6 +176,15 @@ class CalendarConfig(_Strict):
             raise ValueError(
                 "calendar.lunch_after_period must be between 1 and the last period - 1"
             )
+
+        if self.staggered_lunch_period is not None:
+            if not 1 <= self.staggered_lunch_period <= len(self.periods):
+                raise ValueError("calendar.staggered_lunch_period must name an existing period")
+            if (
+                self.lunch_after_period is not None
+                and self.staggered_lunch_period <= self.lunch_after_period
+            ):
+                raise ValueError("calendar.staggered_lunch_period must be after lunch_after_period")
 
         for slot in self.blocked_slots:
             if slot.day not in self.days:

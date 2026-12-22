@@ -443,6 +443,7 @@ final class TimetableController extends AbstractController
         return [
             'days' => $calendar['days'] ?? array_keys($entriesByDay),
             'periods' => $periods,
+            'staggered_lunch_period' => $calendar['staggered_lunch_period'] ?? null,
             'layout' => $layout,
             'grid' => $layout === 'week' ? $this->weekGrid($periods, $calendar['lunch_after_period'] ?? null, $entriesByDay, $blocks) : null,
             'entries' => $entriesByDay,

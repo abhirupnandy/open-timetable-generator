@@ -153,6 +153,18 @@
             "default": 4,
             "title": "Lunch After Period"
           },
+          "staggered_lunch_period": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Staggered Lunch Period"
+          },
           "periods": {
             "items": {
               "$ref": "#/$defs/PeriodConfig"
@@ -881,6 +893,7 @@
         "FRIDAY"
       ],
       "lunch_after_period": 4,
+      "staggered_lunch_period": 5,
       "periods": [
         {
           "number": 1,
@@ -904,21 +917,26 @@
         },
         {
           "number": 5,
+          "start": "12:40",
+          "end": "13:40"
+        },
+        {
+          "number": 6,
           "start": "13:45",
           "end": "14:45"
         },
         {
-          "number": 6,
+          "number": 7,
           "start": "14:50",
           "end": "15:50"
         },
         {
-          "number": 7,
+          "number": 8,
           "start": "15:55",
           "end": "16:55"
         },
         {
-          "number": 8,
+          "number": 9,
           "start": "17:00",
           "end": "18:00"
         }
@@ -926,7 +944,7 @@
       "blocked_slots": [
         {
           "day": "MONDAY",
-          "period": 6,
+          "period": 7,
           "label": "TREP"
         }
       ]
@@ -1032,14 +1050,14 @@
             4
           ],
           "AFTERNOON": [
-            5,
             6,
             7,
-            8
+            8,
+            9
           ],
           "EVENING": [
-            7,
-            8
+            8,
+            9
           ]
         }
       },
@@ -1048,7 +1066,7 @@
         "weight": 40,
         "rules": [
           {
-            "period": 8,
+            "period": 9,
             "penalty": 2,
             "subject_types": null,
             "days": null
@@ -1128,6 +1146,7 @@
         "FRIDAY"
       ],
       "lunch_after_period": 5,
+      "staggered_lunch_period": null,
       "periods": [
         {
           "number": 1,

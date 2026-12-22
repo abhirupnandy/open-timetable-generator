@@ -111,6 +111,21 @@ def explain_no_placement(
             )
         )
 
+    if (
+        timetable_input.staggered_lunch_period is not None
+        and not session.allow_during_staggered_lunch
+    ):
+        lunch_period = timetable_input.staggered_lunch_period
+        steps.append(
+            (
+                f"every remaining placement uses staggered lunch period P{lunch_period}; "
+                "enable 'allow during staggered lunch' on the assignment",
+                lambda placement: (
+                    placement.start_period <= lunch_period <= placement.end_period
+                ),
+            )
+        )
+
     if config.hard.locked_sessions.enabled:
         lock = next(
             (lock for lock in timetable_input.session_locks if lock.session_id == session.id),

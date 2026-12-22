@@ -28,10 +28,12 @@ final class TimetableSettings
             ];
         }
         $lunch = self::text($calendar['lunch_after_period'] ?? '');
+        $staggeredLunch = self::text($calendar['staggered_lunch_period'] ?? '');
 
         return [
             'days' => self::strings($calendar['days'] ?? []),
-            'lunch_after_period' => $lunch === '' ? null : $lunch,
+            'lunch_after_period' => $lunch === '' ? null : (int) $lunch,
+            'staggered_lunch_period' => $staggeredLunch === '' ? null : (int) $staggeredLunch,
             'periods' => $periods,
             'blocked_slots' => $blocks,
         ];

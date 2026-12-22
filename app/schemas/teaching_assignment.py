@@ -15,6 +15,7 @@ class TeachingAssignmentCreate(BaseModel):
     mode: AssignmentMode
     required_room_type: str | None = Field(default=None, max_length=50)
     allow_across_lunch: bool | None = None
+    allow_during_staggered_lunch: bool = False
     is_active: bool = True
 
 
@@ -28,6 +29,7 @@ class TeachingAssignmentUpdate(BaseModel):
     mode: AssignmentMode | None = None
     required_room_type: str | None = Field(default=None, max_length=50)
     allow_across_lunch: bool | None = None
+    allow_during_staggered_lunch: bool | None = None
     is_active: bool | None = None
 
 
@@ -43,6 +45,7 @@ class TeachingAssignmentResponse(BaseModel):
     mode: AssignmentMode
     required_room_type: str | None
     allow_across_lunch: bool | None = None
+    allow_during_staggered_lunch: bool
     is_active: bool
     created_at: datetime
     updated_at: datetime

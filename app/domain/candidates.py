@@ -103,6 +103,14 @@ def candidate_placements(
             if not crosses_lunch(placement, timetable_input.lunch_after_period)
         ]
 
+    lunch_period = timetable_input.staggered_lunch_period
+    if lunch_period is not None and not session.allow_during_staggered_lunch:
+        placements = [
+            placement
+            for placement in placements
+            if not (placement.start_period <= lunch_period <= placement.end_period)
+        ]
+
     if apply_locks and timetable_input.session_locks:
         lock = next(
             (lock for lock in timetable_input.session_locks if lock.session_id == session.id),

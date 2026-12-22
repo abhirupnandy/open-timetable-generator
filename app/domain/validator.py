@@ -45,6 +45,7 @@ class HardViolationReason(StrEnum):
     WEEKLY_MINIMUM = "WEEKLY_MINIMUM"
     DAILY_SPAN = "DAILY_SPAN"
     ACROSS_LUNCH = "ACROSS_LUNCH"
+    STAGGERED_LUNCH = "STAGGERED_LUNCH"
     FACULTY_MAX_CONSECUTIVE = "FACULTY_MAX_CONSECUTIVE"
     STUDENT_MAX_CONSECUTIVE = "STUDENT_MAX_CONSECUTIVE"
     MAX_SUBJECT_SESSIONS_PER_DAY = "MAX_SUBJECT_SESSIONS_PER_DAY"
@@ -285,6 +286,18 @@ def _rule_violations(
                     f"{sid}: {designation} may not teach {session.subject_type.value}",
                     sid,
                 )
+
+        lunch_period = timetable_input.staggered_lunch_period
+        if (
+            lunch_period is not None
+            and placement.start_period <= lunch_period <= placement.end_period
+            and not session.allow_during_staggered_lunch
+        ):
+            add(
+                HardViolationReason.STAGGERED_LUNCH,
+                f"{sid} uses staggered lunch period P{lunch_period} without permission",
+                sid,
+            )
 
     # -- aggregates --------------------------------------------------------
     hours: dict[int, int] = defaultdict(int)

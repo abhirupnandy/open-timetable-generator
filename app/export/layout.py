@@ -29,6 +29,7 @@ class ExportCalendar:
     periods_per_day: int
     period_times: Mapping[int, tuple[str, str]] = field(default_factory=dict)
     lunch_after_period: int | None = None
+    staggered_lunch_period: int | None = None
     blocked: Mapping[tuple[str, int], str] = field(default_factory=dict)
     # Group-specific blocks: (group code, day, period, label).
     group_blocked: tuple[tuple[str, str, int, str], ...] = ()
@@ -39,7 +40,8 @@ class ExportCalendar:
 
     def period_header(self, period: int) -> str:
         times = self.period_times.get(period)
-        return f"P{period}\n{times[0]}–{times[1]}" if times else f"P{period}"
+        header = f"P{period}\n{times[0]}–{times[1]}" if times else f"P{period}"
+        return f"{header}\nLunch option" if period == self.staggered_lunch_period else header
 
     def time_range(self, start_period: int, end_period: int) -> str:
         """Clock range of a session, e.g. "08:20–10:20" (or "P1–P2" without times)."""
@@ -369,6 +371,7 @@ def calendar_from_payload(calendar: Mapping) -> ExportCalendar:
             if item.get("start") and item.get("end")
         },
         lunch_after_period=calendar.get("lunch_after_period"),
+        staggered_lunch_period=calendar.get("staggered_lunch_period"),
         blocked={
             (item["day"], item["period"]): item.get("label", "")
             for item in calendar.get("blocked_slots", [])
@@ -418,6 +421,7 @@ def calendar_from_input(
         periods_per_day=timetable_input.periods_per_day,
         period_times={number: (hhmm(start), hhmm(end)) for number, (start, end) in times.items()},
         lunch_after_period=timetable_input.lunch_after_period,
+        staggered_lunch_period=timetable_input.staggered_lunch_period,
         blocked={(str(slot.day), slot.period): slot.label for slot in blocked_slots},
         group_blocked=tuple(
             (row["group_code"], row["day"], row["period"], row["label"]) for row in group_blocked

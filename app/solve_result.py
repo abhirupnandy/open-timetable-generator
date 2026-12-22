@@ -63,6 +63,7 @@ def build_result_payload(result, timetable_input, config, metadata, schools_by_c
                 for n in range(1, timetable_input.periods_per_day + 1)
             ],
             "lunch_after_period": timetable_input.lunch_after_period,
+            "staggered_lunch_period": timetable_input.staggered_lunch_period,
             "blocked_slots": [
                 {"day": str(s.day), "period": s.period, "label": s.label}
                 for s in config.calendar.blocked_slots

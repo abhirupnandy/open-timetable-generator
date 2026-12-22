@@ -28,6 +28,7 @@ class SchedulingSession:
     session_number: int
     subject_type: SubjectType | None = None
     allow_across_lunch: bool = False
+    allow_during_staggered_lunch: bool = False
 
 
 @dataclass(frozen=True)
@@ -75,6 +76,7 @@ class TimetableInput:
     # ``None`` falls back to the default calendar in ``app.domain.calendar``.
     period_times: dict[int, tuple[int, int]] | None = None
     lunch_after_period: int | None = None
+    staggered_lunch_period: int | None = None
     blocked_slots: tuple[TimeSlot, ...] = ()
     group_blocked_slots: tuple[GroupBlockedSlot, ...] = ()
     session_locks: tuple[SessionLock, ...] = ()

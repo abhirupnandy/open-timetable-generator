@@ -57,10 +57,16 @@ final class PortalVoter extends Voter
                 default => false,
             }),
             self::RECORD_WRITE => $globalAdmin || (
-                $staff && $user->schoolId !== null
-                && !in_array($subject['resource'], ['schools', 'rooms'], true)
-                && ($subject['resource'] !== 'subjects' || !isset($subject['row'])
-                    || ($subject['row']['school_id'] ?? null) === $user->schoolId)
+                $user->schoolId !== null && (
+                    ($subject['resource'] === 'rooms'
+                        && $user->role === 'ADMIN'
+                        && (!isset($subject['row'])
+                            || ($subject['row']['school_id'] ?? null) === $user->schoolId))
+                    || ($staff
+                        && !in_array($subject['resource'], ['schools', 'rooms'], true)
+                        && ($subject['resource'] !== 'subjects' || !isset($subject['row'])
+                            || ($subject['row']['school_id'] ?? null) === $user->schoolId))
+                )
             ),
         };
     }

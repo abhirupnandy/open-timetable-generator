@@ -217,6 +217,12 @@ SHEETS: tuple[Sheet, ...] = (
                 "bool",
                 description="TRUE exempts this assignment from the lunch rule",
             ),
+            Column(
+                "allow_during_staggered_lunch",
+                "bool",
+                default=False,
+                description="TRUE permits sessions in the configured staggered lunch period",
+            ),
             ACTIVE,
         ),
     ),

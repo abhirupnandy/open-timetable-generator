@@ -45,6 +45,9 @@ class TeachingAssignment(Base):
     required_room_type: Mapped[str | None] = mapped_column(String(50), nullable=True)
     # True exempts this assignment from the no_session_across_lunch rule.
     allow_across_lunch: Mapped[bool | None] = mapped_column(Boolean, nullable=True)
+    allow_during_staggered_lunch: Mapped[bool] = mapped_column(
+        Boolean, default=False, server_default="false", nullable=False
+    )
     is_active: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)

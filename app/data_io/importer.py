@@ -762,6 +762,7 @@ def _replace_all(db: Session, parsed: dict[str, list[tuple[int, Record]]]) -> di
             mode=AssignmentMode(record["mode"]),
             required_room_type=record["required_room_type"],
             allow_across_lunch=record["allow_across_lunch"],
+            allow_during_staggered_lunch=record["allow_during_staggered_lunch"],
             is_active=record["is_active"],
             **stamp,
         )

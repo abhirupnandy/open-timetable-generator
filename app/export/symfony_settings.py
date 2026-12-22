@@ -25,7 +25,7 @@ def main() -> None:
     args = parser.parse_args()
     contract = {
         "schema": TimetableConfig.model_json_schema(),
-        "defaults": TimetableConfig().model_dump(mode="json"),
+        "defaults": load_timetable_config(DEFAULT_CONFIG_PATH).model_dump(mode="json"),
         "soai_sample": load_timetable_config(SOAI_SETTINGS).model_dump(mode="json"),
         "soft_constraint_ids": SOFT_CONSTRAINT_IDS,
     }

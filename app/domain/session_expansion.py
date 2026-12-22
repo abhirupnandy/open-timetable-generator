@@ -17,6 +17,7 @@ def expand_teaching_assignment(
     mode: str,
     required_room_type: str | None,
     allow_across_lunch: bool = False,
+    allow_during_staggered_lunch: bool = False,
 ) -> tuple[SchedulingSession, ...]:
     """Expand one teaching assignment into individual schedulable sessions."""
 
@@ -40,6 +41,7 @@ def expand_teaching_assignment(
             session_number=session_number,
             subject_type=subject_type,
             allow_across_lunch=allow_across_lunch,
+            allow_during_staggered_lunch=allow_during_staggered_lunch,
         )
         for session_number in range(1, sessions_per_week + 1)
     )

@@ -659,6 +659,17 @@
         "max_length": null
       },
       {
+        "name": "allow_during_staggered_lunch",
+        "kind": "bool",
+        "required": false,
+        "description": "TRUE permits sessions in the configured staggered lunch period",
+        "choices": [],
+        "ref_sheet": null,
+        "default": false,
+        "min_value": null,
+        "max_length": null
+      },
+      {
         "name": "is_active",
         "kind": "bool",
         "required": false,

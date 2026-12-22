@@ -101,6 +101,11 @@ final readonly class SettingsStore
         if ($lunch !== null && ($lunch < 1 || $lunch >= $count)) {
             throw new UnprocessableEntityHttpException('Lunch must follow a teaching period before the final period.');
         }
+        $staggeredLunch = $calendar->staggered_lunch_period ?? null;
+        if ($staggeredLunch !== null && ($staggeredLunch < 1 || $staggeredLunch > $count
+            || ($lunch !== null && $staggeredLunch <= $lunch))) {
+            throw new UnprocessableEntityHttpException('The staggered lunch period must be after the lunch boundary and use an existing period.');
+        }
         foreach ($calendar->blocked_slots as $slot) {
             if ($slot->period > $count || !in_array($slot->day, $days, true)) {
                 throw new UnprocessableEntityHttpException('Each blocked slot must use a teaching day and period.');

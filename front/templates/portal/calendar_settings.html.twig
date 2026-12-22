@@ -3,6 +3,11 @@
     <label class="portal-label" for="calendar-lunch">Lunch after period</label>
     <input class="portal-input tw:max-w-22" type="number" min="1" id="calendar-lunch" name="calendar[lunch_after_period]" value="{{ settings.lunch_after_period }}" placeholder="None" {{ not editable ? 'disabled' }}>
 </div>
+<div class="tw:mb-3">
+    <label class="portal-label" for="calendar-staggered-lunch">Staggered lunch period</label>
+    <input class="portal-input tw:max-w-22" type="number" min="1" id="calendar-staggered-lunch" name="calendar[staggered_lunch_period]" value="{{ settings.staggered_lunch_period }}" placeholder="None" {{ not editable ? 'disabled' }}>
+    <p class="portal-muted">Selected assignments may use this period; all others skip it.</p>
+</div>
 <div class="portal-grid-scroll portal-calendar-scroll" role="region" aria-label="Teaching week" tabindex="0">
     <table class="portal-grid portal-calendar-editor">
         <thead>

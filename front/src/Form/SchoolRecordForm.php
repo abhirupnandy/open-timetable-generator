@@ -78,6 +78,7 @@ final readonly class SchoolRecordForm
                 'mode' => ['label' => 'Delivery mode', 'options' => ['IN_PERSON', 'ONLINE', 'EITHER'], 'default' => 'IN_PERSON'],
                 'required_room_type' => $roomType + ['empty' => 'No specific room type'],
                 'allow_across_lunch' => ['label' => 'Allow sessions across lunch', 'type' => 'optional_bool', 'empty' => 'Use timetable setting'],
+                'allow_during_staggered_lunch' => ['label' => 'Allow during staggered lunch period', 'type' => 'checkbox'],
             ],
         };
         $fields['is_active'] = ['label' => 'Active', 'type' => 'checkbox', 'default' => true];
